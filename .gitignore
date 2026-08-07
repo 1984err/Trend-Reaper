@@ -1,0 +1,39 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.coverage
+htmlcov/
+
+# Local and generated research data
+data/collector/*.db
+data/collector/*.db-*
+data/collector/logs/
+analysis/
+outputs/
+
+# Dashboard dependencies, builds, state, and logs
+node_modules/
+dashboard/node_modules/
+dashboard/.next/
+dashboard/.vinext/
+dashboard/dist/
+dashboard/.wrangler/
+dashboard/*.log
+*.log
+
+# Safe export produced by tools/build_github_package.ps1
+github-package/
+release/
+
+# OS/editor files and credentials
+.DS_Store
+Thumbs.db
+*.pem
+*.key
+*.pfx
+*.p12

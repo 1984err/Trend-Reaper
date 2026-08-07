@@ -1,0 +1,412 @@
+{
+  "generatedAt": "2026-08-07T23:00:22.092924+00:00",
+  "status": "collecting",
+  "latest": {
+    "runId": 6,
+    "capturedAt": "2026-08-07T23:00:21.635046+00:00",
+    "coingeckoMarkets": 1000,
+    "hyperliquidMarkets": 308,
+    "matchedMarkets": 163,
+    "validSnapshots": 5,
+    "labelledOutcomes": 600,
+    "pendingTrades": 0,
+    "openTrades": 6,
+    "closedTrades": 0
+  },
+  "losers": [
+    {
+      "coin": "CASHCAT",
+      "symbol": "CASHCAT",
+      "extreme_rank": 1,
+      "change_1h": -6.1,
+      "change_24h": -11.6,
+      "change_7d": 125.8,
+      "mark_price": 0.09589,
+      "day_volume": 18033724.13501201,
+      "open_interest": 144440858.0,
+      "funding": 6.70096e-05
+    },
+    {
+      "coin": "kBONK",
+      "symbol": "BONK",
+      "extreme_rank": 2,
+      "change_1h": 0.3,
+      "change_24h": -11.0,
+      "change_7d": -10.2,
+      "mark_price": 0.002466,
+      "day_volume": 5611873.173756998,
+      "open_interest": 2074082656.0,
+      "funding": -7.694e-07
+    },
+    {
+      "coin": "KAITO",
+      "symbol": "KAITO",
+      "extreme_rank": 3,
+      "change_1h": -2.3,
+      "change_24h": -10.1,
+      "change_7d": -22.7,
+      "mark_price": 0.81597,
+      "day_volume": 5987055.980540002,
+      "open_interest": 27787248.0,
+      "funding": 4.3916e-06
+    },
+    {
+      "coin": "PEOPLE",
+      "symbol": "PEOPLE",
+      "extreme_rank": 4,
+      "change_1h": -0.1,
+      "change_24h": -7.0,
+      "change_7d": 0.6,
+      "mark_price": 0.007152,
+      "day_volume": 511797.3764130003,
+      "open_interest": 246451926.0,
+      "funding": 1.25e-05
+    },
+    {
+      "coin": "PURR",
+      "symbol": "PURR",
+      "extreme_rank": 5,
+      "change_1h": -1.8,
+      "change_24h": -5.5,
+      "change_7d": 6.7,
+      "mark_price": 0.065344,
+      "day_volume": 241715.1025639999,
+      "open_interest": 87131176.0,
+      "funding": 1.25e-05
+    },
+    {
+      "coin": "PUMP",
+      "symbol": "PUMP",
+      "extreme_rank": 6,
+      "change_1h": -1.7,
+      "change_24h": -5.5,
+      "change_7d": 8.0,
+      "mark_price": 0.002271,
+      "day_volume": 19455279.768474005,
+      "open_interest": 27952630312.0,
+      "funding": 1.25e-05
+    },
+    {
+      "coin": "MOVE",
+      "symbol": "MOVE",
+      "extreme_rank": 7,
+      "change_1h": 0.2,
+      "change_24h": -5.1,
+      "change_7d": -3.5,
+      "mark_price": 0.007012,
+      "day_volume": 343054.0628549998,
+      "open_interest": 88055500.0,
+      "funding": -0.0002394216
+    },
+    {
+      "coin": "IO",
+      "symbol": "IO",
+      "extreme_rank": 8,
+      "change_1h": -0.4,
+      "change_24h": -4.4,
+      "change_7d": -10.8,
+      "mark_price": 0.11834,
+      "day_volume": 220053.466241,
+      "open_interest": 4029867.8,
+      "funding": -4.29697e-05
+    },
+    {
+      "coin": "NEAR",
+      "symbol": "NEAR",
+      "extreme_rank": 9,
+      "change_1h": -0.3,
+      "change_24h": -3.9,
+      "change_7d": -4.8,
+      "mark_price": 1.5931,
+      "day_volume": 5924202.706210001,
+      "open_interest": 28193098.599999998,
+      "funding": 1.25e-05
+    },
+    {
+      "coin": "ONDO",
+      "symbol": "ONDO",
+      "extreme_rank": 10,
+      "change_1h": -0.3,
+      "change_24h": -3.7,
+      "change_7d": -11.4,
+      "mark_price": 0.34642,
+      "day_volume": 9650204.721709995,
+      "open_interest": 32500086.0,
+      "funding": 1.25e-05
+    }
+  ],
+  "winners": [
+    {
+      "coin": "NIL",
+      "symbol": "NIL",
+      "extreme_rank": 1,
+      "change_1h": -3.5,
+      "change_24h": 9.3,
+      "change_7d": 30.3,
+      "mark_price": 0.037349,
+      "day_volume": 2148334.5070950007,
+      "open_interest": 17341376.0,
+      "funding": 1.25e-05
+    },
+    {
+      "coin": "ETHFI",
+      "symbol": "ETHFI",
+      "extreme_rank": 2,
+      "change_1h": -0.2,
+      "change_24h": 6.9,
+      "change_7d": -7.9,
+      "mark_price": 0.38045,
+      "day_volume": 1671675.5987980005,
+      "open_interest": 22016383.8,
+      "funding": 1.25e-05
+    },
+    {
+      "coin": "BIO",
+      "symbol": "BIO",
+      "extreme_rank": 3,
+      "change_1h": 1.0,
+      "change_24h": 6.4,
+      "change_7d": 9.0,
+      "mark_price": 0.025287,
+      "day_volume": 325074.640742,
+      "open_interest": 31685696.0,
+      "funding": 1.25e-05
+    },
+    {
+      "coin": "XAI",
+      "symbol": "XAI",
+      "extreme_rank": 4,
+      "change_1h": -2.0,
+      "change_24h": 5.7,
+      "change_7d": 14.3,
+      "mark_price": 0.00689,
+      "day_volume": 1212995.954298,
+      "open_interest": 52497924.2,
+      "funding": -7.31729e-05
+    },
+    {
+      "coin": "FOGO",
+      "symbol": "FOGO",
+      "extreme_rank": 5,
+      "change_1h": 0.9,
+      "change_24h": 4.2,
+      "change_7d": 4.6,
+      "mark_price": 0.008658,
+      "day_volume": 173896.4609459999,
+      "open_interest": 36718630.0,
+      "funding": 1.25e-05
+    },
+    {
+      "coin": "BABY",
+      "symbol": "BABY",
+      "extreme_rank": 6,
+      "change_1h": 0.0,
+      "change_24h": 3.3,
+      "change_7d": 1.9,
+      "mark_price": 0.01175,
+      "day_volume": 270678.89983,
+      "open_interest": 16741398.0,
+      "funding": 1.25e-05
+    },
+    {
+      "coin": "ZEC",
+      "symbol": "ZEC",
+      "extreme_rank": 7,
+      "change_1h": -0.2,
+      "change_24h": 3.2,
+      "change_7d": 12.1,
+      "mark_price": 509.2375,
+      "day_volume": 44779798.9305,
+      "open_interest": 404919.02,
+      "funding": 1.25e-05
+    },
+    {
+      "coin": "COMP",
+      "symbol": "COMP",
+      "extreme_rank": 8,
+      "change_1h": -0.3,
+      "change_24h": 3.0,
+      "change_7d": 2.3,
+      "mark_price": 16.785,
+      "day_volume": 220157.3105,
+      "open_interest": 42548.26,
+      "funding": 1.25e-05
+    },
+    {
+      "coin": "USUAL",
+      "symbol": "USUAL",
+      "extreme_rank": 9,
+      "change_1h": 2.4,
+      "change_24h": 2.9,
+      "change_7d": 17.7,
+      "mark_price": 0.0091,
+      "day_volume": 324868.9825480001,
+      "open_interest": 28180852.0,
+      "funding": 1.25e-05
+    },
+    {
+      "coin": "AVNT",
+      "symbol": "AVNT",
+      "extreme_rank": 10,
+      "change_1h": 1.6,
+      "change_24h": 2.9,
+      "change_7d": 5.9,
+      "mark_price": 0.087719,
+      "day_volume": 271231.505761,
+      "open_interest": 8245510.0,
+      "funding": 1.25e-05
+    }
+  ],
+  "outcomes": [
+    {
+      "side": "loser",
+      "horizon_hours": 1,
+      "samples": 200,
+      "average_return": -0.0010370846048007192,
+      "positive_rate": 0.475
+    },
+    {
+      "side": "loser",
+      "horizon_hours": 4,
+      "samples": 100,
+      "average_return": 0.0003698210455759865,
+      "positive_rate": 0.54
+    },
+    {
+      "side": "winner",
+      "horizon_hours": 1,
+      "samples": 200,
+      "average_return": -0.0021421251704564093,
+      "positive_rate": 0.44
+    },
+    {
+      "side": "winner",
+      "horizon_hours": 4,
+      "samples": 100,
+      "average_return": -0.0012068137746434149,
+      "positive_rate": 0.52
+    }
+  ],
+  "simulation": [],
+  "recentTrades": [
+    {
+      "strategy": "loser_continuation_short",
+      "coin": "KAITO",
+      "status": "open",
+      "signal_time": "2026-08-07T22:12:40.253570+00:00",
+      "signal_rank": 3,
+      "signal_change_24h": -10.1,
+      "entry_price": 0.81718,
+      "stop_price": 0.8825544000000001,
+      "target_price": 0.7763209999999999,
+      "exit_price": null,
+      "exit_reason": null,
+      "pnl": null
+    },
+    {
+      "strategy": "loser_rebound_long",
+      "coin": "KAITO",
+      "status": "open",
+      "signal_time": "2026-08-07T22:12:40.253570+00:00",
+      "signal_rank": 3,
+      "signal_change_24h": -10.1,
+      "entry_price": 0.81718,
+      "stop_price": 0.7518056000000001,
+      "target_price": 0.8580390000000001,
+      "exit_price": null,
+      "exit_reason": null,
+      "pnl": null
+    },
+    {
+      "strategy": "loser_continuation_short",
+      "coin": "kBONK",
+      "status": "open",
+      "signal_time": "2026-08-07T19:37:26.686857+00:00",
+      "signal_rank": 2,
+      "signal_change_24h": -11.8,
+      "entry_price": 0.002475,
+      "stop_price": 0.0026730000000000005,
+      "target_price": 0.00235125,
+      "exit_price": null,
+      "exit_reason": null,
+      "pnl": null
+    },
+    {
+      "strategy": "loser_rebound_long",
+      "coin": "kBONK",
+      "status": "open",
+      "signal_time": "2026-08-07T19:37:26.686857+00:00",
+      "signal_rank": 2,
+      "signal_change_24h": -11.8,
+      "entry_price": 0.002475,
+      "stop_price": 0.0022770000000000004,
+      "target_price": 0.0025987500000000004,
+      "exit_price": null,
+      "exit_reason": null,
+      "pnl": null
+    },
+    {
+      "strategy": "loser_continuation_short",
+      "coin": "CASHCAT",
+      "status": "open",
+      "signal_time": "2026-08-07T19:37:26.686857+00:00",
+      "signal_rank": 1,
+      "signal_change_24h": -14.2,
+      "entry_price": 0.095206,
+      "stop_price": 0.10282248000000001,
+      "target_price": 0.09044569999999999,
+      "exit_price": null,
+      "exit_reason": null,
+      "pnl": null
+    },
+    {
+      "strategy": "loser_rebound_long",
+      "coin": "CASHCAT",
+      "status": "open",
+      "signal_time": "2026-08-07T19:37:26.686857+00:00",
+      "signal_rank": 1,
+      "signal_change_24h": -14.2,
+      "entry_price": 0.095206,
+      "stop_price": 0.08758952,
+      "target_price": 0.09996630000000001,
+      "exit_price": null,
+      "exit_reason": null,
+      "pnl": null
+    }
+  ],
+  "marketContext": {
+    "btc": {
+      "ema200_4h": 64136.89592134266,
+      "ema50_4h": 64159.586811929315,
+      "ema_regime": "bull",
+      "observed_at": "2026-08-07T20:00:00+00:00",
+      "price": 64852.0,
+      "return_24h": 0.008694570170936222,
+      "return_7d": 0.03175512282041493
+    },
+    "captured_at": "2026-08-07T23:00:21.665049+00:00",
+    "errors": {},
+    "sp500": {
+      "close": 7757.64013671875,
+      "observed_at": "2026-08-07",
+      "return_1d": 0.006184231308959065,
+      "return_5d": 0.035771686283289306,
+      "sma200": 7050.029704589844,
+      "sma50": 7494.24021484375,
+      "sma_regime": "bull",
+      "source": "yahoo:^GSPC"
+    },
+    "us10y": {
+      "change_5d": -0.017913601727507222,
+      "level": 4.659999847412109,
+      "observed_at": "2026-08-07",
+      "source": "yahoo:^TNX"
+    },
+    "vix": {
+      "change_1d": -0.01650165058052011,
+      "level": 14.899999618530273,
+      "observed_at": "2026-08-07",
+      "source": "yahoo:^VIX"
+    }
+  }
+}

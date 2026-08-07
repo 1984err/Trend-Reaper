@@ -1,0 +1,14 @@
+[project]
+name = "trend-reaper"
+version = "0.1.0"
+description = "Deterministic multi-asset trading-pattern research and simulation"
+requires-python = ">=3.11"
+dependencies = ["numpy>=2.0", "pandas>=2.2"]
+
+[project.scripts]
+trend-reaper = "trend_reaper.cli:main"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
