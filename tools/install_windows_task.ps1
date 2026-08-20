@@ -12,7 +12,7 @@ if (-not (Test-Path -LiteralPath $venvPython -PathType Leaf)) {
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $runner -VerifyOnly
 if ($LASTEXITCODE -ne 0) { throw "The hourly collector environment failed verification." }
 
-$arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$runner`""
+$arguments = "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$runner`""
 $action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument $arguments -WorkingDirectory $projectRoot
 $now = Get-Date
 $nextHour = $now.Date.AddHours($now.Hour + 1)

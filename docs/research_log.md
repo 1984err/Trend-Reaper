@@ -1,5 +1,10 @@
 # Trend Reaper Research Log
 
+> Historical note: the 2026-08-07 lane/EMA experiments below predate the current
+> cross-sectional extreme catalog, Challenger Funnel, Robustness Gate, and
+> prospective Candidate Monitor. They are retained for provenance and do not
+> describe the active research workflow.
+
 ## 2026-08-07 — Frozen baseline and first pattern comparison
 
 All simulations use completed 4h candles, next-open entry, 0.5% equity risk,
@@ -43,4 +48,3 @@ Conclusion: reject the combined baseline as a universal strategy.
 4. Seek longer proxy history for GOLD and Nasdaq signals, then validate execution
    separately on Hyperliquid.
 5. Add explicit trend/chop and volatility-regime diagnostics before tuning exits.
-

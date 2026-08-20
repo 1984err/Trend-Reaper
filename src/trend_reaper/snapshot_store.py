@@ -131,6 +131,15 @@ def update_forward_outcomes(path: str | Path, horizons: tuple[int, ...] = (1, 4,
     inserted = 0
     with closing(sqlite3.connect(path)) as connection:
         connection.executescript(SCHEMA)
+        # Most source/horizon pairs have already been labelled. Loading their
+        # keys once prevents repeating a future-price query for every historical
+        # extreme on every hourly run.
+        existing = {
+            (row[0], row[1], row[2], row[3])
+            for row in connection.execute(
+                "SELECT source_run_id, source_side, source_rank, horizon_hours FROM forward_outcomes"
+            )
+        }
         sources = connection.execute(
             """SELECT e.run_id, e.side, e.extreme_rank, e.coin, e.captured_at,
                       COALESCE(e.hl_mark_price, e.hl_mid_price)
@@ -140,6 +149,8 @@ def update_forward_outcomes(path: str | Path, horizons: tuple[int, ...] = (1, 4,
         for run_id, side, rank, coin, captured_at, source_price in sources:
             source_time = datetime.fromisoformat(captured_at)
             for horizon in horizons:
+                if (run_id, side, rank, horizon) in existing:
+                    continue
                 target_time = source_time.timestamp() + horizon * 3600
                 target_text = datetime.fromtimestamp(target_time, timezone.utc).isoformat()
                 future = connection.execute(
@@ -165,6 +176,16 @@ def update_forward_outcomes(path: str | Path, horizons: tuple[int, ...] = (1, 4,
                 inserted += connection.total_changes - before
         connection.commit()
     return inserted
+
+
+def load_latest_market_context(path: str | Path) -> dict[str, Any] | None:
+    """Return the last saved context so slow daily feeds can be reused safely."""
+    with closing(sqlite3.connect(path)) as connection:
+        connection.executescript(SCHEMA)
+        row = connection.execute(
+            "SELECT raw_json FROM market_context ORDER BY run_id DESC LIMIT 1"
+        ).fetchone()
+    return json.loads(row[0]) if row else None
 
 
 def save_market_context(path: str | Path, run_id: int, context: dict[str, Any]) -> None:

@@ -4,6 +4,15 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+# Yield CPU to the user's interactive applications. Child Python processes
+# inherit this priority class on Windows.
+try {
+    [System.Diagnostics.Process]::GetCurrentProcess().PriorityClass = "BelowNormal"
+}
+catch {
+    # Collection remains safe if Windows refuses a priority change.
+}
+
 $projectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $logDirectory = Join-Path $projectRoot "data\collector\logs"
 $pythonPath = Join-Path $projectRoot ".venv\Scripts\python.exe"
@@ -32,9 +41,15 @@ $logPath = Join-Path $logDirectory "$stamp.log"
 
 try {
     "[$($startedAt.ToString('o'))] Trend Reaper collection started" | Set-Content -LiteralPath $logPath -Encoding UTF8
+    # Native stderr is represented as PowerShell error records. Temporarily
+    # continue through those records so the entire Python traceback reaches
+    # the log before the exit code is evaluated.
+    $ErrorActionPreference = "Continue"
     & $pythonPath $collectorPath 2>&1 | Out-File -LiteralPath $logPath -Append -Encoding utf8
-    if ($LASTEXITCODE -ne 0) {
-        throw "Collector exited with code $LASTEXITCODE"
+    $collectorExitCode = $LASTEXITCODE
+    $ErrorActionPreference = "Stop"
+    if ($collectorExitCode -ne 0) {
+        throw "Collector exited with code $collectorExitCode; full traceback is in $logPath"
     }
     "[$((Get-Date).ToString('o'))] Trend Reaper collection completed" | Add-Content -LiteralPath $logPath -Encoding UTF8
     Set-Content -LiteralPath (Join-Path $logDirectory "last-success.txt") -Value (Get-Date).ToString("o") -Encoding UTF8

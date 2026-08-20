@@ -1,29 +1,47 @@
-# Security audit — 2026-08-08
+# Security audit — 2026-08-20
 
 ## Result
 
-- Dashboard production dependencies: 0 known vulnerabilities (`npm audit`).
-- Complete dashboard dependency tree: 0 known vulnerabilities after upgrades.
-- Python tests: 6 passed.
+- Python tests: 21 passed.
 - Dashboard production build: passed.
-- Dashboard binds to `127.0.0.1`; it is not exposed to the LAN by default.
-- No administrator privileges are requested.
-- No live-order or wallet-signing capability exists.
-- GitHub export secret scan: passed.
+- Dashboard production dependency audit: 0 known vulnerabilities.
+- Allowlist-based GitHub package scan: passed.
+- No credential files, private keys, databases, logs, spreadsheets, or files
+  near GitHub's 100 MB limit were found in the package.
+- No CoinGecko key, Telegram token, chat ID, or wallet credential is included.
+- No live-order, wallet-signing, or exchange-authentication capability exists.
+- Dashboard and helper services bind only to `127.0.0.1`.
 
-## Mitigations applied
+## Network and credential controls
 
-- Updated React, Vite, Cloudflare Vite tooling, and Wrangler to patched releases.
-- Removed unused Drizzle database dependencies from the dashboard package.
-- Added comprehensive ignore rules for secrets, databases, logs, builds, caches,
-  personal spreadsheets, and generated research outputs.
-- Added an allowlist-based GitHub package builder with a credential scan.
-- Restricted both dashboard configuration and the clickable launcher to loopback.
+- CoinGecko and Telegram values load from ignored `.env.local`.
+- CoinGecko calls use bounded retries and temporary-rate-limit backoff.
+- The hourly Hyperliquid collector uses one primary-market metadata request.
+- The 15-minute scanner refreshes the known matched universe and evaluates only
+  explicitly saved alert rules; there is no hidden default strategy.
+- Telegram request failures are converted to sanitized errors so the bot token,
+  which Telegram requires inside its API URL, cannot enter a traceback or log.
+- The local rule/analyst helper checks the browser Origin against the expected
+  loopback dashboard origins and limits saved-rule payload size and count.
+- Hermes is manually invoked in read-only safe mode and receives summarized
+  evidence rather than the database or credentials.
 
-## Required owner action
+## Research leakage controls
 
-Rotate the CoinGecko Demo API key that was present during the audit, then replace
-the value only in the ignored local `.env.local` file. Never commit that file.
+- Backfill remains labelled and separate from prospective candidate outcomes.
+- The Challenger Funnel uses chronological 60% discovery, 20% selection, and
+  20% final-holdout segments.
+- Final holdout results cannot affect challenger ranking or status.
+- Funnel filters use only information available at signal time.
+- Outcome-only inspection filters are not transferred into the Simulator.
+- Frozen candidates count only continuous signals occurring after their freeze
+  timestamp.
 
-Security is a continuing process. Re-run `npm audit` after dependency updates and
-rebuild the safe package before each public release.
+## Publishing boundary
+
+Run `tools\build_github_package.ps1` from the private working project and push
+only `github-package\trend-reaper`. The package builder preserves that folder's
+existing `.git` directory while replacing only its allowlisted working files.
+
+Security remains an ongoing process. Re-run the package builder, Python tests,
+dashboard build, dependency audit, and `git status` before each public release.

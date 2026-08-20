@@ -9,8 +9,6 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-import pandas as pd
-
 from .data import fetch_hyperliquid_candles
 
 
@@ -114,17 +112,18 @@ def _btc_context(now: datetime) -> dict[str, Any]:
 
 def _sp500_context(rows: list[tuple[str, float]]) -> dict[str, Any]:
     values = [value for _, value in rows]
-    series = pd.Series(values, dtype=float)
+    sma50 = sum(values[-50:]) / 50 if len(values) >= 50 else None
+    sma200 = sum(values[-200:]) / 200 if len(values) >= 200 else None
     return {
         "observed_at": rows[-1][0],
         "close": values[-1],
         "return_1d": _change(values, 1),
         "return_5d": _change(values, 5),
-        "sma50": float(series.tail(50).mean()) if len(series) >= 50 else None,
-        "sma200": float(series.tail(200).mean()) if len(series) >= 200 else None,
+        "sma50": sma50,
+        "sma200": sma200,
         "sma_regime": (
-            "bull" if len(series) >= 200 and series.tail(50).mean() > series.tail(200).mean() else "bear"
-        ) if len(series) >= 200 else None,
+            "bull" if sma50 is not None and sma200 is not None and sma50 > sma200 else "bear"
+        ) if sma200 is not None else None,
     }
 
 
@@ -137,27 +136,43 @@ def _level_context(rows: list[tuple[str, float]], change_periods: int) -> dict[s
     }
 
 
-def collect_market_context(now: datetime | None = None) -> dict[str, Any]:
+def collect_market_context(
+    now: datetime | None = None,
+    previous: dict[str, Any] | None = None,
+    traditional_cache_hours: int = 6,
+) -> dict[str, Any]:
     captured = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     context: dict[str, Any] = {"captured_at": captured.isoformat(), "errors": {}}
 
-    with ThreadPoolExecutor(max_workers=2) as executor:
+    reuse_traditional = False
+    if previous:
+        try:
+            previous_time = datetime.fromisoformat(previous["captured_at"])
+            reuse_traditional = captured - previous_time < timedelta(hours=traditional_cache_hours)
+        except (KeyError, TypeError, ValueError):
+            reuse_traditional = False
+
+    with ThreadPoolExecutor(max_workers=2 if not reuse_traditional else 1) as executor:
         btc_future = executor.submit(_btc_context, captured)
-        traditional_future = executor.submit(_traditional_bundle)
+        traditional_future = None if reuse_traditional else executor.submit(_traditional_bundle)
         try:
             context["btc"] = btc_future.result()
         except Exception as exc:
             context["btc"] = None
             context["errors"]["btc"] = str(exc)
-        try:
-            traditional = traditional_future.result()
-            context["sp500"] = {"source": "yahoo:^GSPC", **_sp500_context(traditional["SP500"])}
-            context["vix"] = {"source": "yahoo:^VIX", **_level_context(traditional["VIXCLS"], 1)}
-            context["us10y"] = {"source": "yahoo:^TNX", **_level_context(traditional["DGS10"], 5)}
-        except Exception as exc:  # preserve the crypto snapshot if traditional feeds are unavailable
+        if reuse_traditional:
             for name in ("sp500", "vix", "us10y"):
-                context[name] = None
-                context["errors"][name] = str(exc)
+                context[name] = previous.get(name)
+        else:
+            try:
+                traditional = traditional_future.result()
+                context["sp500"] = {"source": "yahoo:^GSPC", **_sp500_context(traditional["SP500"])}
+                context["vix"] = {"source": "yahoo:^VIX", **_level_context(traditional["VIXCLS"], 1)}
+                context["us10y"] = {"source": "yahoo:^TNX", **_level_context(traditional["DGS10"], 5)}
+            except Exception as exc:  # preserve the crypto snapshot if traditional feeds are unavailable
+                for name in ("sp500", "vix", "us10y"):
+                    context[name] = None
+                    context["errors"][name] = str(exc)
     return context
 
 

@@ -4,12 +4,14 @@ import sqlite3
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Mapping
 
 
 PAPER_SCHEMA = """
 CREATE TABLE IF NOT EXISTS paper_trades (
     id INTEGER PRIMARY KEY,
     strategy TEXT NOT NULL,
+    signal_side TEXT NOT NULL,
     coin TEXT NOT NULL,
     signal_run_id INTEGER NOT NULL,
     signal_time TEXT NOT NULL,
@@ -36,12 +38,26 @@ CREATE INDEX IF NOT EXISTS idx_paper_trades_coin_time ON paper_trades(coin, sign
 """
 
 
+def _ensure_paper_schema(connection: sqlite3.Connection) -> None:
+    connection.executescript(PAPER_SCHEMA)
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(paper_trades)")}
+    if "signal_side" not in columns:
+        connection.execute("ALTER TABLE paper_trades ADD COLUMN signal_side TEXT")
+        connection.execute(
+            """UPDATE paper_trades SET signal_side=
+               CASE WHEN strategy LIKE 'winner_%' THEN 'winner' ELSE 'loser' END
+               WHERE signal_side IS NULL"""
+        )
+
+
 def update_probe_simulator(
     database: str | Path,
     run_id: int,
     *,
     loser_rank_limit: int = 20,
     loss_threshold_pct: float = -8.0,
+    winner_rank_limit: int = 20,
+    gain_threshold_pct: float = 8.0,
     min_coingecko_volume: float = 10_000_000.0,
     min_hyperliquid_volume: float = 1_000_000.0,
     stop_pct: float = 0.08,
@@ -49,10 +65,11 @@ def update_probe_simulator(
     max_holding_hours: int = 72,
     notional: float = 100.0,
     fee_bps_per_side: float = 5.0,
+    market_prices: Mapping[str, float] | None = None,
 ) -> dict[str, int]:
     counts = {"opened": 0, "closed": 0, "pending": 0}
     with closing(sqlite3.connect(database)) as connection:
-        connection.executescript(PAPER_SCHEMA)
+        _ensure_paper_schema(connection)
         latest = connection.execute(
             "SELECT captured_at FROM snapshot_runs WHERE id = ?", (run_id,)
         ).fetchone()
@@ -67,6 +84,12 @@ def update_probe_simulator(
                 (run_id,),
             ).fetchall()
         )
+        # The ranked CoinGecko/Hyperliquid intersection creates signals, but
+        # open positions must remain priceable even if a coin later leaves that
+        # intersection. The complete Hyperliquid market list is authoritative
+        # for entry, stop, target, and time-exit valuation.
+        if market_prices:
+            prices.update({coin: float(price) for coin, price in market_prices.items() if price})
 
         pending = connection.execute(
             "SELECT id, direction, coin FROM paper_trades WHERE status = 'pending' AND signal_run_id < ?",
@@ -114,28 +137,38 @@ def update_probe_simulator(
             counts["closed"] += 1
 
         cutoff = (now - timedelta(hours=24)).astimezone(timezone.utc).isoformat()
-        candidates = connection.execute(
-            """SELECT coin, extreme_rank, change_24h
-               FROM extremes
-               WHERE run_id=? AND side='loser' AND extreme_rank<=? AND change_24h<=?
-                 AND COALESCE(total_volume,0)>=? AND COALESCE(hl_day_notional_volume,0)>=?
-               ORDER BY extreme_rank""",
-            (run_id, loser_rank_limit, loss_threshold_pct, min_coingecko_volume, min_hyperliquid_volume),
-        ).fetchall()
-        for coin, rank, change_24h in candidates:
-            recently_seen = connection.execute(
-                "SELECT 1 FROM paper_trades WHERE coin=? AND signal_time>=? LIMIT 1", (coin, cutoff)
-            ).fetchone()
-            if recently_seen:
-                continue
-            for strategy, direction in (("loser_rebound_long", 1), ("loser_continuation_short", -1)):
-                connection.execute(
-                    """INSERT OR IGNORE INTO paper_trades
-                       (strategy,coin,signal_run_id,signal_time,signal_rank,signal_change_24h,status,direction,notional)
-                       VALUES (?,?,?,?,?,?,'pending',?,?)""",
-                    (strategy, coin, run_id, now_text, rank, change_24h, direction, notional),
-                )
-                counts["pending"] += 1
+        experiments = (
+            ("loser", loser_rank_limit, "<=", loss_threshold_pct,
+             (("loser_rebound_long", 1), ("loser_continuation_short", -1))),
+            ("winner", winner_rank_limit, ">=", gain_threshold_pct,
+             (("winner_continuation_long", 1), ("winner_reversal_short", -1))),
+        )
+        for signal_side, rank_limit, comparison, threshold, strategies in experiments:
+            candidates = connection.execute(
+                f"""SELECT coin, extreme_rank, change_24h
+                    FROM extremes
+                    WHERE run_id=? AND side=? AND extreme_rank<=? AND change_24h {comparison} ?
+                      AND COALESCE(total_volume,0)>=? AND COALESCE(hl_day_notional_volume,0)>=?
+                    ORDER BY extreme_rank""",
+                (run_id, signal_side, rank_limit, threshold, min_coingecko_volume, min_hyperliquid_volume),
+            ).fetchall()
+            for coin, rank, change_24h in candidates:
+                recently_seen = connection.execute(
+                    """SELECT 1 FROM paper_trades
+                       WHERE coin=? AND signal_side=? AND signal_time>=? LIMIT 1""",
+                    (coin, signal_side, cutoff),
+                ).fetchone()
+                if recently_seen:
+                    continue
+                for strategy, direction in strategies:
+                    before = connection.total_changes
+                    connection.execute(
+                        """INSERT OR IGNORE INTO paper_trades
+                           (strategy,signal_side,coin,signal_run_id,signal_time,signal_rank,
+                            signal_change_24h,status,direction,notional)
+                           VALUES (?,?,?,?,?,?,?,'pending',?,?)""",
+                        (strategy, signal_side, coin, run_id, now_text, rank, change_24h, direction, notional),
+                    )
+                    counts["pending"] += connection.total_changes - before
         connection.commit()
     return counts
-

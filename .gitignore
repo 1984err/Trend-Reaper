@@ -13,6 +13,7 @@ htmlcov/
 data/collector/*.db
 data/collector/*.db-*
 data/collector/logs/
+data/alert-rules.json
 analysis/
 outputs/
 

@@ -5,6 +5,8 @@ $dashboardRoot = Join-Path $projectRoot "dashboard"
 $dashboardUrl = "http://127.0.0.1:3010/"
 $lockPath = Join-Path $dashboardRoot ".vinext\dev\lock.json"
 $cliPath = Join-Path $dashboardRoot "node_modules\vinext\dist\cli.js"
+$pythonPath = Join-Path $projectRoot ".venv\Scripts\python.exe"
+$ruleServerPath = Join-Path $projectRoot "tools\alert_rule_server.py"
 
 function Test-Dashboard {
     try {
@@ -57,6 +59,21 @@ if (-not (Test-Dashboard)) {
     if (-not $ready) {
         throw "Dashboard did not become ready at $dashboardUrl"
     }
+}
+
+# The rule editor is loopback-only and accepts requests only from this local
+# dashboard origin. Starting a second copy simply fails without affecting the UI.
+$ruleServerReachable = $false
+try {
+    Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:3011/analyst" -Headers @{ Origin = "http://127.0.0.1:3010" } -TimeoutSec 1 | Out-Null
+    $ruleServerReachable = $true
+} catch {}
+if (-not $ruleServerReachable -and (Test-Path -LiteralPath $pythonPath) -and (Test-Path -LiteralPath $ruleServerPath)) {
+    # Replace only an outdated copy of this exact loopback helper.
+    Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf($ruleServerPath, [StringComparison]::OrdinalIgnoreCase) -ge 0 } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    Start-Process -FilePath $pythonPath -ArgumentList "`"$ruleServerPath`"" -WorkingDirectory $projectRoot -WindowStyle Hidden
 }
 
 Start-Process $dashboardUrl
