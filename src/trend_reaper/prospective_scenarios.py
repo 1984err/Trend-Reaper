@@ -9,7 +9,7 @@ from pathlib import Path
 from .data import fetch_hyperliquid_candles
 
 
-CATALOG_VERSION = "broad_extremes_v2"
+CATALOG_VERSION = "directional_24h_7d_v4"
 CATALOG_RANK_LIMIT = 50
 
 
@@ -46,8 +46,9 @@ def sync_prospective_scenarios(
     database: str | Path,
     *, current_run_id: int | None = None,
     max_enrich: int | None = 12,
+    ranked_signals: list[dict] | None = None,
 ) -> dict[str, int]:
-    """Register broad top/bottom cross-sectional extremes and mature their OHLC paths."""
+    """Register sign-correct daily winners/losers and mature their OHLC paths."""
     inserted = enriched = failed = 0
     with closing(sqlite3.connect(database)) as connection:
         connection.executescript(SCHEMA)
@@ -67,7 +68,8 @@ def sync_prospective_scenarios(
         now = datetime.fromisoformat(captured_row[0])
         duplicate_cutoff = (now - timedelta(hours=24)).isoformat()
         before = connection.total_changes
-        connection.execute(
+        if ranked_signals is None:
+            connection.execute(
             """INSERT OR IGNORE INTO prospective_scenario_signals
                (signal_run_id,signal_side,coin,signal_time,signal_rank,
                 signal_change_1h,signal_change_24h,signal_change_7d,cg_volume,
@@ -86,34 +88,62 @@ def sync_prospective_scenarios(
                    WHERE prior.coin=e.coin AND prior.signal_side=e.side
                      AND prior.signal_time>=?
                  )""",
-            (CATALOG_VERSION, current_run_id, CATALOG_RANK_LIMIT, duplicate_cutoff),
-        )
+                (CATALOG_VERSION, current_run_id, CATALOG_RANK_LIMIT, duplicate_cutoff),
+            )
+        else:
+            context = connection.execute("SELECT btc_return_24h,btc_return_7d,btc_ema_regime FROM market_context WHERE run_id=?", (current_run_id,)).fetchone() or (None, None, None)
+            for item in ranked_signals:
+                encoded_side = f"{item['side']}_{item['signal_window']}"
+                if connection.execute(
+                    "SELECT 1 FROM prospective_scenario_signals WHERE coin=? AND signal_side=? AND signal_time>=? LIMIT 1",
+                    (item["coin"], encoded_side, duplicate_cutoff),
+                ).fetchone():
+                    continue
+                connection.execute(
+                    """INSERT OR IGNORE INTO prospective_scenario_signals
+                       (signal_run_id,signal_side,coin,signal_time,signal_rank,signal_change_1h,
+                        signal_change_24h,signal_change_7d,cg_volume,hl_day_notional_volume,
+                        hl_open_interest,hl_funding,hl_premium,btc_return_24h,btc_return_7d,
+                        btc_ema_regime,catalog_version) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (current_run_id, encoded_side, item["coin"], now.isoformat(), item["extreme_rank"],
+                     item.get("change_1h"), item.get("change_24h"), item.get("change_7d"),
+                     item.get("total_volume"), item.get("hl_day_notional_volume"), item.get("hl_open_interest"),
+                     item.get("hl_funding"), item.get("hl_premium"), context[0], context[1], context[2], CATALOG_VERSION),
+                )
         inserted = connection.total_changes - before
         query = """SELECT id,coin,signal_time FROM prospective_scenario_signals
                    WHERE matured_at IS NULL AND signal_time<=?
-                   ORDER BY signal_time DESC"""
-        cutoff = (now - timedelta(hours=72)).isoformat()
-        candidates = connection.execute(query, (cutoff,)).fetchall()
+                   ORDER BY (bars_json IS NULL) DESC,signal_time DESC"""
+        # Update live paths after the first complete hourly candle. Target and
+        # stop outcomes can therefore resolve early; 72h is only a censoring cap.
+        cutoff = (now - timedelta(hours=1)).isoformat()
+        rows = connection.execute(query, (cutoff,)).fetchall()
+        grouped: dict[tuple[str, str], list[int]] = {}
+        for signal_id, coin, signal_time_text in rows:
+            grouped.setdefault((coin, signal_time_text), []).append(signal_id)
+        candidates = list(grouped.items())
         if max_enrich is not None:
             candidates = candidates[:max_enrich]
-        for signal_id, coin, signal_time_text in candidates:
+        for (coin, signal_time_text), signal_ids in candidates:
             signal_time = datetime.fromisoformat(signal_time_text)
             try:
                 frame = fetch_hyperliquid_candles(
                     coin, "1h", int(signal_time.timestamp() * 1000),
-                    int((signal_time + timedelta(hours=74)).timestamp() * 1000),
+                    int(min(now, signal_time + timedelta(hours=74)).timestamp() * 1000),
                 )
                 frame = frame.loc[frame.index > signal_time].head(72)
-                if len(frame) < 72:
+                if frame.empty:
                     failed += 1
                     continue
                 bars = [[index.isoformat(), float(row.open), float(row.high), float(row.low), float(row.close)]
                         for index, row in frame.iterrows()]
-                connection.execute(
+                packed = json.dumps(bars, separators=(",", ":"))
+                matured = now.isoformat() if len(frame) >= 72 else None
+                connection.executemany(
                     "UPDATE prospective_scenario_signals SET bars_json=?,matured_at=? WHERE id=?",
-                    (json.dumps(bars, separators=(",", ":")), now.isoformat(), signal_id),
+                    [(packed, matured, signal_id) for signal_id in signal_ids],
                 )
-                enriched += 1
+                enriched += len(signal_ids)
             except Exception:
                 failed += 1
         connection.execute("PRAGMA optimize")

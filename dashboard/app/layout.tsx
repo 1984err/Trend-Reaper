@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import "./controlled-tests.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Trend Reaper — Crypto Edge Research",
-  description: "A read-only research dashboard for crypto extremes, forward outcomes, and paper simulation.",
+  title: "Trend Reaper — Major Trend Research",
+  description: "A read-only crypto major-trend dashboard built from cross-sectional market internals.",
   icons: { icon: "/favicon.svg", shortcut: "/favicon.svg" },
 };
 

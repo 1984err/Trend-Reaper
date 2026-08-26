@@ -19,17 +19,22 @@ function Test-Dashboard {
 }
 
 if (-not (Test-Dashboard)) {
+    # Replace only unhealthy vinext processes launched from this exact project.
+    # A process can keep the port open while returning HTTP 500, which otherwise
+    # makes vinext silently choose a different port that this launcher never uses.
+    Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyContinue |
+        Where-Object {
+            $_.CommandLine -and
+            $_.CommandLine.IndexOf($cliPath, [StringComparison]::OrdinalIgnoreCase) -ge 0 -and
+            $_.CommandLine -match '\bdev\b'
+        } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+
     if (Test-Path -LiteralPath $lockPath) {
-        try {
-            $lock = Get-Content -LiteralPath $lockPath -Raw | ConvertFrom-Json
-            $lockedProcess = Get-Process -Id $lock.pid -ErrorAction SilentlyContinue
-            if ($null -eq $lockedProcess) {
-                Remove-Item -LiteralPath $lockPath -Force
-            }
-        }
-        catch {
-            Remove-Item -LiteralPath $lockPath -Force -ErrorAction SilentlyContinue
-        }
+        # A PID can be reused by Windows after the original server exits. The
+        # loopback health check above is the authority: if nothing answers,
+        # this project-local lock is stale and may be removed safely.
+        Remove-Item -LiteralPath $lockPath -Force -ErrorAction SilentlyContinue
     }
 
     if (-not (Test-Path -LiteralPath $cliPath)) {
@@ -65,8 +70,8 @@ if (-not (Test-Dashboard)) {
 # dashboard origin. Starting a second copy simply fails without affecting the UI.
 $ruleServerReachable = $false
 try {
-    Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:3011/analyst" -Headers @{ Origin = "http://127.0.0.1:3010" } -TimeoutSec 1 | Out-Null
-    $ruleServerReachable = $true
+    $health = Invoke-RestMethod -Uri "http://127.0.0.1:3011/health" -Headers @{ Origin = "http://127.0.0.1:3010" } -TimeoutSec 1
+    $ruleServerReachable = $health.service -eq "trend-reaper-analyst" -and $health.schemaVersion -eq 4
 } catch {}
 if (-not $ruleServerReachable -and (Test-Path -LiteralPath $pythonPath) -and (Test-Path -LiteralPath $ruleServerPath)) {
     # Replace only an outdated copy of this exact loopback helper.

@@ -11,7 +11,7 @@ import pandas as pd
 
 
 DATASET = "retrospective_current_matched_universe_v2"
-RULE_VERSION = "broad_extremes_v2"
+RULE_VERSION = "directional_24h_7d_v4"
 CATALOG_RANK_LIMIT = 50
 
 RETROSPECTIVE_SCHEMA = """
@@ -108,15 +108,17 @@ def signals_for_hour(histories: dict[str, pd.DataFrame], when: pd.Timestamp) -> 
         return []
     table = pd.DataFrame(rows)
     output: list[RetrospectiveSignal] = []
-    for side, ascending in (("loser", True), ("winner", False)):
-        ranked = table.sort_values("change_24h", ascending=ascending).head(CATALOG_RANK_LIMIT).reset_index(drop=True)
-        for rank, row in ranked.iterrows():
-            output.append(RetrospectiveSignal(
-                coin=row.coin, side=side, rank=rank + 1, signal_time=when,
-                change_1h=_optional(row.change_1h), change_24h=float(row.change_24h),
-                change_7d=_optional(row.change_7d), cg_volume=_optional(row.cg_volume),
-                hl_day_notional_volume=_optional(row.hl_day_notional_volume), btc_ema_regime=None,
-            ))
+    for window, field in (("24h", "change_24h"), ("7d", "change_7d")):
+        known = table[field].notna()
+        for side, ascending, predicate in (("loser", True, known & (table[field] < 0)), ("winner", False, known & (table[field] > 0))):
+            ranked = table.loc[predicate].sort_values(field, ascending=ascending).head(CATALOG_RANK_LIMIT).reset_index(drop=True)
+            for rank, row in ranked.iterrows():
+                output.append(RetrospectiveSignal(
+                    coin=row.coin, side=f"{side}_{window}", rank=rank + 1, signal_time=when,
+                    change_1h=_optional(row.change_1h), change_24h=float(row.change_24h),
+                    change_7d=_optional(row.change_7d), cg_volume=_optional(row.cg_volume),
+                    hl_day_notional_volume=_optional(row.hl_day_notional_volume), btc_ema_regime=None,
+                ))
     return output
 
 
@@ -126,8 +128,8 @@ def simulate_signal(signal: RetrospectiveSignal, frame: pd.DataFrame, direction:
         return None
     entry_time, first = next(iter(future.iterrows()))
     entry = float(first.open)
-    stop = entry * (1 - .08 if direction == 1 else 1 + .08)
-    target = entry * (1 + .05 if direction == 1 else 1 - .05)
+    stop = entry * (1 - .01 if direction == 1 else 1 + .01)
+    target = entry * (1 + .02 if direction == 1 else 1 - .02)
     exit_time, exit_price, reason, ambiguous = future.index[-1], float(future.iloc[-1].close), "time", 0
     for when, bar in future.iterrows():
         stop_hit = float(bar.low) <= stop if direction == 1 else float(bar.high) >= stop
@@ -170,10 +172,10 @@ def reconstruct_signals(histories: dict[str, pd.DataFrame]) -> list[tuple[Retros
 
 def reconstruct_trades(histories: dict[str, pd.DataFrame]) -> list[dict]:
     trades: list[dict] = []
-    experiments = {
-        "loser": (("loser_rebound_long", 1), ("loser_continuation_short", -1)),
-        "winner": (("winner_continuation_long", 1), ("winner_reversal_short", -1)),
-    }
+    experiments = {}
+    for window in ("24h", "7d"):
+        experiments[f"loser_{window}"] = ((f"loser_rebound_long_{window}", 1), (f"loser_continuation_short_{window}", -1))
+        experiments[f"winner_{window}"] = ((f"winner_continuation_long_{window}", 1), (f"winner_reversal_short_{window}", -1))
     for signal, _future in reconstruct_signals(histories):
         for strategy, direction in experiments[signal.side]:
             outcome = simulate_signal(signal, histories[signal.coin], direction)

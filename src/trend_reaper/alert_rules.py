@@ -24,10 +24,14 @@ def matches_alert_rule(item: dict[str, Any], rule: dict[str, Any], btc_context: 
     expected_side = rule.get("signalSide")
     if expected_side and item.get("side") != expected_side:
         return False
+    expected_window = (rule.get("filters") or {}).get("signalWindow", "24h")
+    if item.get("signal_window", "24h") != expected_window:
+        return False
     rank = int(item.get("extreme_rank") or 999)
     if rank < int(filters.get("minRank", 1)) or rank > int(filters.get("maxRank", 20)):
         return False
-    if abs(float(item.get("change_24h") or 0)) < float(filters.get("minMove", 0)):
+    move_field = "change_7d" if expected_window == "7d" else "change_24h"
+    if abs(float(item.get(move_field) or 0)) < float(filters.get("minMove", 0)):
         return False
     checks = (
         ("oneHour", item.get("change_1h")),

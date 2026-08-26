@@ -20,9 +20,9 @@ test("server-renders the Trend Reaper dashboard", async () => {
   assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
 
   const html = await response.text();
-  assert.match(html, /<title>Trend Reaper — Crypto Edge Research<\/title>/i);
-  assert.match(html, /Matched markets/i);
-  assert.match(html, /Paper positions/i);
+  assert.match(html, /<title>Trend Reaper — Major Trend Research<\/title>/i);
+  assert.match(html, /Market Status/i);
+  assert.match(html, /MAJOR TREND/i);
   assert.doesNotMatch(html, /COINGECKO_API_KEY|CG-[A-Za-z0-9]{16,}/i);
 });
 

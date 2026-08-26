@@ -14,13 +14,17 @@ from .prospective_scenarios import SCHEMA as PROSPECTIVE_SCHEMA
 from .retrospective import DATASET as RETROSPECTIVE_DATASET, RETROSPECTIVE_SCHEMA, RULE_VERSION as RETROSPECTIVE_RULE_VERSION
 
 
-MODEL_VERSION = "walk_forward_logistic_v2_broad_catalog"
-FEATURES = ("signal_rank", "signal_change_1h", "signal_change_24h", "signal_change_7d", "log_cg_volume", "log_hl_volume")
-SETUPS = (
-    ("winner_continuation_long", "Winner continuation long", "winner", 1),
-    ("winner_reversal_short", "Winner reversal short", "winner", -1),
-    ("loser_rebound_long", "Loser rebound long", "loser", 1),
-    ("loser_continuation_short", "Loser continuation short", "loser", -1),
+MODEL_VERSION = "walk_forward_logistic_v5_24h_7d_2pct_1pct"
+FEATURES = ("signal_rank", "signal_change_1h", "signal_change_24h", "signal_change_7d", "log_cg_volume", "log_hl_volume", "log_open_interest", "funding", "premium", "btc_return_24h", "btc_return_7d", "btc_ema_regime")
+SETUPS = tuple(
+    (f"{key}_{window}", f"{label} · {window}", f"{side}_{window}", direction)
+    for window in ("24h", "7d")
+    for key, label, side, direction in (
+        ("winner_continuation_long", "Winner continuation long", "winner", 1),
+        ("winner_reversal_short", "Winner reversal short", "winner", -1),
+        ("loser_rebound_long", "Loser rebound long", "loser", 1),
+        ("loser_continuation_short", "Loser continuation short", "loser", -1),
+    )
 )
 
 SCHEMA = """
@@ -67,6 +71,12 @@ def _features(row: dict[str, Any]) -> list[float]:
         _number(row.get("signal_change_7d")),
         math.log1p(max(0.0, _number(row.get("cg_volume")))),
         math.log1p(max(0.0, _number(row.get("hl_day_notional_volume")))),
+        math.log1p(max(0.0, _number(row.get("hl_open_interest")))),
+        _number(row.get("hl_funding")),
+        _number(row.get("hl_premium")),
+        _number(row.get("btc_return_24h")),
+        _number(row.get("btc_return_7d")),
+        1.0 if row.get("btc_ema_regime") == "bull" else (-1.0 if row.get("btc_ema_regime") == "bear" else float("nan")),
     ]
 
 
@@ -79,8 +89,7 @@ def _number(value: Any) -> float:
 
 
 def _fit(train_x: np.ndarray, train_y: np.ndarray) -> dict[str, Any]:
-    medians = np.nanmedian(train_x, axis=0)
-    medians = np.where(np.isfinite(medians), medians, 0.0)
+    medians = np.array([np.median(column[np.isfinite(column)]) if np.isfinite(column).any() else 0.0 for column in train_x.T])
     x = np.where(np.isnan(train_x), medians, train_x)
     means, scales = x.mean(axis=0), x.std(axis=0)
     scales = np.where(scales < 1e-9, 1.0, scales)
@@ -131,12 +140,14 @@ def _load_signals(connection: sqlite3.Connection) -> list[dict[str, Any]]:
     connection.row_factory = sqlite3.Row
     rows = connection.execute(
         """SELECT 'backfill' source,signal_side,coin,signal_time,signal_rank,signal_change_1h,
-                  signal_change_24h,signal_change_7d,cg_volume,hl_day_notional_volume,bars_json
+                  signal_change_24h,signal_change_7d,cg_volume,hl_day_notional_volume,
+                  NULL hl_open_interest,NULL hl_funding,NULL hl_premium,NULL btc_return_24h,NULL btc_return_7d,NULL btc_ema_regime,bars_json
            FROM retrospective_signals WHERE dataset=? AND rule_version=?
            UNION ALL
            SELECT 'prospective',signal_side,coin,signal_time,signal_rank,signal_change_1h,
-                  signal_change_24h,signal_change_7d,cg_volume,hl_day_notional_volume,bars_json
-           FROM prospective_scenario_signals WHERE matured_at IS NOT NULL
+                  signal_change_24h,signal_change_7d,cg_volume,hl_day_notional_volume,
+                  hl_open_interest,hl_funding,hl_premium,btc_return_24h,btc_return_7d,btc_ema_regime,bars_json
+           FROM prospective_scenario_signals WHERE bars_json IS NOT NULL
            ORDER BY signal_time"""
     , (RETROSPECTIVE_DATASET, RETROSPECTIVE_RULE_VERSION)).fetchall()
     return [{**dict(row), "bars": json.loads(row["bars_json"])} for row in rows]
@@ -149,21 +160,23 @@ def _regime(row: dict[str, Any], volume_median: float) -> str:
     return f"{trend}/{intensity}/{liquidity}"
 
 
-def run_learning_engine(database: str | Path, *, target_pct: float = 5, stop_pct: float = 8, hold_hours: int = 72) -> dict[str, Any]:
+def run_learning_engine(database: str | Path, *, target_pct: float = 2, stop_pct: float = 1, hold_hours: int = 72) -> dict[str, Any]:
     created_at = datetime.now(timezone.utc).isoformat()
     with closing(sqlite3.connect(database)) as connection:
         connection.executescript(SCHEMA)
         signals = _load_signals(connection)
         reports = []
         for strategy, label, side, direction in SETUPS:
-            side_rows = [row for row in signals if row["signal_side"] == side and len(row["bars"]) >= hold_hours]
+            side_rows = [row for row in signals if row["signal_side"] == side and row["bars"]]
             volume_values = [_number(row.get("hl_day_notional_volume")) for row in side_rows]
             volume_values = [value for value in volume_values if math.isfinite(value)]
             volume_median = float(np.median(volume_values)) if volume_values else 0.0
             records = []
             for row in side_rows:
                 result, reason = _simulate(row["bars"], direction, target_pct, stop_pct, hold_hours)
-                records.append({**row, "return": result, "reason": reason, "profitable": int(result > 0), "regime": _regime(row, volume_median)})
+                if reason == "time":
+                    continue
+                records.append({**row, "return": result, "reason": reason, "profitable": int(reason == "target"), "regime": _regime(row, volume_median)})
             report = _walk_forward_report(strategy, label, direction, records)
             reports.append(report)
             stored_report = {key: value for key, value in report.items() if key != "_model"}
@@ -177,7 +190,7 @@ def run_learning_engine(database: str | Path, *, target_pct: float = 5, stop_pct
                  report["baselineReturn"], report["selectedReturn"], report["recentReturn"], json.dumps(stored_report, separators=(",", ":"))),
             )
         gameplan = _score_latest(connection, reports)
-        payload = {"generatedAt": created_at, "modelVersion": MODEL_VERSION, "objective": "return_per_drawdown_after_costs", "strategies": reports, "gameplan": gameplan,
+        payload = {"generatedAt": created_at, "modelVersion": MODEL_VERSION, "objective": "target_before_stop_at_minimum_2_to_1_reward_risk_and_50_percent_win_rate", "strategies": reports, "gameplan": gameplan,
                    "guardrails": ["Models cannot activate alerts or place trades.", "Only walk-forward results affect support status.", "New models remain challengers until approved."]}
         connection.execute("INSERT INTO learning_runs(created_at,model_version,target_pct,stop_pct,hold_hours,report_json) VALUES (?,?,?,?,?,?)",
                            (created_at, MODEL_VERSION, target_pct, stop_pct, hold_hours, json.dumps(payload, separators=(",", ":"))))
@@ -214,7 +227,9 @@ def _walk_forward_report(strategy: str, label: str, direction: int, records: lis
     baseline_return = float(returns.mean()) if len(returns) else None
     selected_return = float(selected.mean()) if len(selected) else None
     recent_return = float(recent.mean()) if len(recent) else None
-    supported = len(returns) >= 60 and len(prospective_returns) >= 30 and len(prospective_selected) >= 10 and (auc or 0) >= .53 and (selected_return or 0) > 0 and float(prospective_selected.mean()) > 0 and (_profit_factor(selected) or 0) > 1
+    selected_win_rate = float(np.mean(selected > 0)) if len(selected) else 0.0
+    prospective_win_rate = float(np.mean(prospective_selected > 0)) if len(prospective_selected) else 0.0
+    supported = len(returns) >= 60 and len(prospective_returns) >= 30 and len(prospective_selected) >= 10 and (auc or 0) >= .53 and selected_win_rate >= .50 and prospective_win_rate >= .50 and (_profit_factor(selected) or 0) > 1
     status = "supported_challenger" if supported else ("collecting" if len(returns) < 60 else ("collecting_prospective" if len(prospective_returns) < 30 else "not_supported"))
     regimes = []
     for regime in sorted({row["regime"] for row in test_records}):
@@ -236,14 +251,19 @@ def _walk_forward_report(strategy: str, label: str, direction: int, records: lis
 def _score_latest(connection: sqlite3.Connection, reports: list[dict[str, Any]]) -> list[dict[str, Any]]:
     connection.row_factory = sqlite3.Row
     run = connection.execute("SELECT MAX(id) FROM snapshot_runs WHERE matched_count>0").fetchone()[0]
-    rows = [dict(row) for row in connection.execute("""SELECT side,coin,extreme_rank signal_rank,change_1h signal_change_1h,change_24h signal_change_24h,change_7d signal_change_7d,total_volume cg_volume,hl_day_notional_volume FROM extremes WHERE run_id=? AND extreme_rank<=50""", (run,))]
+    raw_rows = [dict(row) for row in connection.execute("""SELECT coin,change_1h signal_change_1h,change_24h signal_change_24h,change_7d signal_change_7d,total_volume cg_volume,hl_day_notional_volume FROM extremes WHERE run_id=?""", (run,))]
+    rows = list({row["coin"]: row for row in raw_rows}.values())
     output = []
     for report in reports:
         model = report.pop("_model", None)
         if not model or report["status"] != "supported_challenger":
             continue
         side = "winner" if report["strategy"].startswith("winner") else "loser"
-        candidates = [row for row in rows if row["side"] == side]
+        window = "7d" if report["strategy"].endswith("_7d") else "24h"
+        field = "signal_change_7d" if window == "7d" else "signal_change_24h"
+        candidates = [row for row in rows if row.get(field) is not None and (float(row[field]) > 0 if side == "winner" else float(row[field]) < 0)]
+        candidates.sort(key=lambda row: float(row[field]), reverse=side == "winner")
+        candidates = [{**row, "signal_rank": rank} for rank, row in enumerate(candidates[:50], 1)]
         if not candidates:
             continue
         scores = _predict(model, np.array([_features(row) for row in candidates], dtype=float))

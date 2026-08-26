@@ -14,6 +14,7 @@ data/collector/*.db
 data/collector/*.db-*
 data/collector/logs/
 data/alert-rules.json
+data/frozen-candidates.json
 analysis/
 outputs/
 
@@ -25,6 +26,7 @@ dashboard/.vinext/
 dashboard/dist/
 dashboard/.wrangler/
 dashboard/*.log
+dashboard/public/data/scenarios.json
 *.log
 
 # Safe export produced by tools/build_github_package.ps1

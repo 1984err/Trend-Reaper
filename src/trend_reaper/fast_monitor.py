@@ -6,10 +6,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .market_clients import _json_request, fetch_coingecko_markets_by_ids
-from .notifications import send_telegram, telegram_settings, telegram_strategy_filter
+from .notifications import send_telegram, telegram_settings
 from .settings import require_coingecko_key
 from .snapshot_store import load_latest_market_context
-from .universe import match_markets, rank_extremes
+from .universe import match_markets, rank_research_signals
 from .alert_rules import load_alert_rules, matches_alert_rule
 
 
@@ -62,7 +62,7 @@ def run_fast_monitor(
     cg_ids=_latest_known_ids(catalog_database)
     coingecko=fetch_coingecko_markets_by_ids(require_coingecko_key(),cg_ids)
     hyperliquid=_primary_hyperliquid_markets()
-    ranked=rank_extremes(match_markets(coingecko,hyperliquid),limit=100)
+    ranked=rank_research_signals(match_markets(coingecko,hyperliquid),limit=50)
     rules = load_alert_rules()
     market_context = load_latest_market_context(catalog_database) or {}
     btc_context = market_context.get("btc") or {}
@@ -82,9 +82,10 @@ def run_fast_monitor(
                 (item["coin"],alert_key,cutoff),
             ).fetchone()
             if not seen:new.append((rule,item,alert_key))
-        allowed=telegram_strategy_filter()
         sent=0
-        sendable=[entry for entry in new if allowed is None or str(entry[0].get("strategy")) in allowed]
+        # Saved rules are the complete authority for fast alerts. A legacy
+        # environment whitelist must never block a rule created in the UI.
+        sendable=new
         if sendable and telegram_settings():
             detected_local=now.astimezone().strftime("%Y-%m-%d %H:%M %Z")
             lines=["TREND REAPER — SAVED ALERT RULE MATCH",f"Detected: {detected_local}"]

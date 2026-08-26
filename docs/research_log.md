@@ -1,7 +1,7 @@
 # Trend Reaper Research Log
 
 > Historical note: the 2026-08-07 lane/EMA experiments below predate the current
-> cross-sectional extreme catalog, Challenger Funnel, Robustness Gate, and
+> directional winner/loser catalog, Challenger Funnel, Robustness Gate, and
 > prospective Candidate Monitor. They are retained for provenance and do not
 > describe the active research workflow.
 

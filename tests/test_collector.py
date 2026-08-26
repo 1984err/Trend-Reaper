@@ -11,7 +11,7 @@ from unittest.mock import patch
 import pandas as pd
 
 from trend_reaper.settings import load_local_env
-from trend_reaper.universe import match_markets, normalized_symbol, rank_extremes
+from trend_reaper.universe import match_markets, normalized_symbol, rank_extremes, rank_research_signals
 from trend_reaper.snapshot_store import save_market_context, save_snapshot, update_forward_outcomes
 from trend_reaper.paper_simulator import update_probe_simulator
 from trend_reaper.market_clients import _json_request, fetch_hyperliquid_perp_markets
@@ -38,7 +38,7 @@ class CollectorTests(unittest.TestCase):
             self.assertEqual(result["inserted"], 1)
             with closing(sqlite3.connect(database)) as connection:
                 row = connection.execute("SELECT coin,signal_rank,signal_change_24h,catalog_version FROM prospective_scenario_signals").fetchone()
-            self.assertEqual(row, ("SMALL", 50, 0.2, "broad_extremes_v2"))
+                self.assertEqual(row, ("SMALL", 50, 0.2, "directional_24h_7d_v4"))
 
     @patch("trend_reaper.fast_monitor.send_telegram")
     @patch("trend_reaper.fast_monitor.load_latest_market_context", return_value={})
@@ -53,6 +53,34 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(result["rules"], 0)
         self.assertEqual(result["qualified"], 0)
         send.assert_not_called()
+
+    @patch("trend_reaper.fast_monitor.send_telegram", return_value=True)
+    @patch("trend_reaper.fast_monitor.telegram_settings", return_value=("token", "chat"))
+    @patch("trend_reaper.fast_monitor.load_latest_market_context", return_value={})
+    @patch("trend_reaper.fast_monitor.rank_research_signals")
+    @patch("trend_reaper.fast_monitor.match_markets", return_value=[])
+    @patch("trend_reaper.fast_monitor._primary_hyperliquid_markets", return_value=[])
+    @patch("trend_reaper.fast_monitor.fetch_coingecko_markets_by_ids", return_value=[])
+    @patch("trend_reaper.fast_monitor.require_coingecko_key", return_value="test")
+    @patch("trend_reaper.fast_monitor._latest_known_ids", return_value=["test"])
+    @patch("trend_reaper.fast_monitor.load_alert_rules")
+    def test_saved_fast_rule_is_not_blocked_by_legacy_strategy_env_filter(self, rules, _ids, _key, _cg, _hl, _match, rank, _context, _settings, send):
+        rules.return_value = [{
+            "id": "custom-loser", "name": "Custom loser", "enabled": True,
+            "strategy": "loser_continuation_short", "signalSide": "loser", "direction": -1,
+            "filters": {"minRank": 1, "maxRank": 50, "minMove": 0},
+            "thresholds": {},
+        }]
+        rank.return_value = [{
+            "side": "loser", "extreme_rank": 1, "coin": "TEST", "change_1h": -1,
+            "change_24h": -10, "change_7d": -5, "total_volume": 1_000_000,
+            "hl_day_notional_volume": 500_000, "hl_mark_price": 1,
+        }]
+        with patch.dict(os.environ, {"TELEGRAM_ALERT_STRATEGIES": "winner_reversal_short"}):
+            with tempfile.TemporaryDirectory() as temporary:
+                result = run_fast_monitor(Path(temporary) / "fast.db", Path(temporary) / "catalog.db")
+        self.assertEqual(result["alertsSent"], 1)
+        send.assert_called_once()
 
     def test_saved_alert_rule_uses_exact_market_filters(self):
         rule = {
@@ -161,6 +189,31 @@ class CollectorTests(unittest.TestCase):
         ranked = rank_extremes(matches)
         self.assertEqual(ranked[0]["coin"], "BTC")
         self.assertEqual(ranked[0]["side"], "loser")
+
+    def test_winners_and_losers_are_directional_and_never_overlap(self):
+        rows = [
+            {"coin": "UP", "change_24h": 5.0},
+            {"coin": "UP_SMALL", "change_24h": 0.1},
+            {"coin": "FLAT", "change_24h": 0.0},
+            {"coin": "DOWN_SMALL", "change_24h": -0.1},
+            {"coin": "DOWN", "change_24h": -5.0},
+        ]
+        ranked = rank_extremes(rows, limit=100)
+        winners = [item for item in ranked if item["side"] == "winner"]
+        losers = [item for item in ranked if item["side"] == "loser"]
+        self.assertEqual([item["coin"] for item in winners], ["UP", "UP_SMALL"])
+        self.assertEqual([item["coin"] for item in losers], ["DOWN", "DOWN_SMALL"])
+        self.assertTrue(all(item["change_24h"] > 0 for item in winners))
+        self.assertTrue(all(item["change_24h"] < 0 for item in losers))
+        self.assertFalse({item["coin"] for item in winners} & {item["coin"] for item in losers})
+
+    def test_research_piles_are_independent_for_24h_and_7d(self):
+        rows = [
+            {"coin": "A", "change_24h": -5.0, "change_7d": 20.0},
+            {"coin": "B", "change_24h": 4.0, "change_7d": -10.0},
+        ]
+        membership = {(x["coin"], x["signal_window"], x["side"]) for x in rank_research_signals(rows)}
+        self.assertEqual(membership, {("A", "24h", "loser"), ("A", "7d", "winner"), ("B", "24h", "winner"), ("B", "7d", "loser")})
 
     def test_forward_return_is_labelled_only_after_horizon(self):
         with tempfile.TemporaryDirectory() as directory:

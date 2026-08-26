@@ -136,6 +136,18 @@ def _level_context(rows: list[tuple[str, float]], change_periods: int) -> dict[s
     }
 
 
+def _can_reuse_traditional(previous: dict[str,Any] | None,captured: datetime,cache_hours: int) -> bool:
+    if not previous:
+        return False
+    try:
+        refreshed=datetime.fromisoformat(previous["traditional_refreshed_at"])
+        return captured-refreshed<timedelta(hours=cache_hours)
+    except (KeyError,TypeError,ValueError):
+        # Older snapshots did not distinguish collection time from the time the
+        # traditional feed was actually refreshed; force one clean refresh.
+        return False
+
+
 def collect_market_context(
     now: datetime | None = None,
     previous: dict[str, Any] | None = None,
@@ -144,13 +156,7 @@ def collect_market_context(
     captured = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     context: dict[str, Any] = {"captured_at": captured.isoformat(), "errors": {}}
 
-    reuse_traditional = False
-    if previous:
-        try:
-            previous_time = datetime.fromisoformat(previous["captured_at"])
-            reuse_traditional = captured - previous_time < timedelta(hours=traditional_cache_hours)
-        except (KeyError, TypeError, ValueError):
-            reuse_traditional = False
+    reuse_traditional = _can_reuse_traditional(previous,captured,traditional_cache_hours)
 
     with ThreadPoolExecutor(max_workers=2 if not reuse_traditional else 1) as executor:
         btc_future = executor.submit(_btc_context, captured)
@@ -163,16 +169,19 @@ def collect_market_context(
         if reuse_traditional:
             for name in ("sp500", "vix", "us10y"):
                 context[name] = previous.get(name)
+            context["traditional_refreshed_at"]=previous.get("traditional_refreshed_at")
         else:
             try:
                 traditional = traditional_future.result()
                 context["sp500"] = {"source": "yahoo:^GSPC", **_sp500_context(traditional["SP500"])}
                 context["vix"] = {"source": "yahoo:^VIX", **_level_context(traditional["VIXCLS"], 1)}
                 context["us10y"] = {"source": "yahoo:^TNX", **_level_context(traditional["DGS10"], 5)}
+                context["traditional_refreshed_at"]=captured.isoformat()
             except Exception as exc:  # preserve the crypto snapshot if traditional feeds are unavailable
                 for name in ("sp500", "vix", "us10y"):
                     context[name] = None
                     context["errors"][name] = str(exc)
+                context["traditional_refreshed_at"]=None
     return context
 
 

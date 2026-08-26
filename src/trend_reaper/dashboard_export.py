@@ -47,6 +47,11 @@ def export_dashboard(database: str | Path, output: str | Path) -> dict:
                                  hl_mark_price AS mark_price, hl_day_notional_volume AS day_volume,
                                  hl_open_interest AS open_interest, hl_funding AS funding
                           FROM extremes WHERE run_id=? AND side=? ORDER BY extreme_rank LIMIT 10"""
+            seven_day_query = """SELECT coin,symbol,ROW_NUMBER() OVER (ORDER BY change_7d {order}) AS extreme_rank,change_1h,change_24h,change_7d,
+                                  hl_mark_price AS mark_price,hl_day_notional_volume AS day_volume,
+                                  hl_open_interest AS open_interest,hl_funding AS funding
+                           FROM extremes WHERE run_id=? AND change_7d IS NOT NULL AND change_7d {comparison} 0
+                           GROUP BY coin ORDER BY change_7d {order} LIMIT 10"""
             outcomes = _rows(
                 connection.execute(
                     """SELECT e.side, o.horizon_hours, COUNT(*) AS samples,
@@ -108,7 +113,9 @@ def export_dashboard(database: str | Path, output: str | Path) -> dict:
             scenario_signals = _rows(
                 connection.execute(
                     """SELECT ('backfill:'||id) AS id,'backfill' AS source,
-                              signal_side,coin,signal_time,signal_rank,signal_change_1h,
+                              CASE WHEN signal_side LIKE 'winner_%' THEN 'winner' ELSE 'loser' END AS signal_side,
+                              CASE WHEN signal_side LIKE '%_7d' THEN '7d' ELSE '24h' END AS signal_window,
+                              coin,signal_time,signal_rank,signal_change_1h,
                               signal_change_24h,signal_change_7d,cg_volume,
                               hl_day_notional_volume,bars_json
                        FROM retrospective_signals WHERE dataset=? AND rule_version=? ORDER BY signal_time""",
@@ -118,11 +125,13 @@ def export_dashboard(database: str | Path, output: str | Path) -> dict:
             prospective_signals = _rows(
                 connection.execute(
                     """SELECT ('prospective:'||id) AS id,'prospective' AS source,
-                              signal_side,coin,signal_time,signal_rank,signal_change_1h,
+                              CASE WHEN signal_side LIKE 'winner_%' THEN 'winner' WHEN signal_side LIKE 'loser_%' THEN 'loser' ELSE signal_side END AS signal_side,
+                              CASE WHEN signal_side LIKE '%_7d' THEN '7d' ELSE '24h' END AS signal_window,
+                              coin,signal_time,signal_rank,signal_change_1h,
                               signal_change_24h,signal_change_7d,cg_volume,
                               hl_day_notional_volume,hl_open_interest,hl_funding,hl_premium,
                               btc_return_24h,btc_return_7d,btc_ema_regime,bars_json
-                       FROM prospective_scenario_signals WHERE matured_at IS NOT NULL
+                       FROM prospective_scenario_signals
                        ORDER BY signal_time"""
                 )
             )
@@ -136,7 +145,8 @@ def export_dashboard(database: str | Path, output: str | Path) -> dict:
             for signal in scenario_signals:
                 # The simulator needs OHLC order, not a repeated timestamp on
                 # every bar. Compact paths keep the broad catalog responsive.
-                signal["bars"] = [[round(float(row[1]), 10), round(float(row[2]), 10), round(float(row[3]), 10), round(float(row[4]), 10)] for row in json.loads(signal.pop("bars_json"))]
+                raw_bars = signal.pop("bars_json")
+                signal["bars"] = ([[round(float(row[1]), 10), round(float(row[2]), 10), round(float(row[3]), 10), round(float(row[4]), 10)] for row in json.loads(raw_bars)] if raw_bars else [])
             market_context = connection.execute(
                 """SELECT btc_price,btc_return_24h,btc_return_7d,btc_ema50_4h,btc_ema200_4h,btc_ema_regime,
                           sp500_close,sp500_return_1d,sp500_return_5d,sp500_sma50,sp500_sma200,sp500_sma_regime,
@@ -161,6 +171,8 @@ def export_dashboard(database: str | Path, output: str | Path) -> dict:
                 },
                 "losers": _rows(connection.execute(extremes_query, (run_id, "loser"))),
                 "winners": _rows(connection.execute(extremes_query, (run_id, "winner"))),
+                "losers7d": _rows(connection.execute(seven_day_query.format(comparison="<", order="ASC"), (run_id,))),
+                "winners7d": _rows(connection.execute(seven_day_query.format(comparison=">", order="DESC"), (run_id,))),
                 "outcomes": outcomes,
                 "simulation": simulation,
                 "recentTrades": recent_trades,
@@ -172,7 +184,7 @@ def export_dashboard(database: str | Path, output: str | Path) -> dict:
                     "signals": len(scenario_signals),
                     "maxRank": max((item["signal_rank"] for item in scenario_signals), default=0),
                     "minimumAbsoluteMove": min((abs(item["signal_change_24h"]) for item in scenario_signals), default=None),
-                    "version": "broad_extremes_v2",
+                    "version": "directional_24h_7d_v4",
                 },
                 "prospectiveScenarioStatus": {
                     "registered": scenario_status_row[0] or 0,

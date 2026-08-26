@@ -3,6 +3,15 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+$collectorMutex = New-Object System.Threading.Mutex($false, "Local\TrendReaperMarketInternalsCollector")
+$ownsCollectorMutex = $false
+try { $ownsCollectorMutex = $collectorMutex.WaitOne(0) } catch {}
+if (-not $ownsCollectorMutex) {
+    # A manual check and the scheduled task may coincide. One complete run is
+    # authoritative; the duplicate exits successfully without writing a snapshot.
+    $collectorMutex.Dispose()
+    exit 0
+}
 
 # Yield CPU to the user's interactive applications. Child Python processes
 # inherit this priority class on Windows.
@@ -53,6 +62,9 @@ try {
     }
     "[$((Get-Date).ToString('o'))] Trend Reaper collection completed" | Add-Content -LiteralPath $logPath -Encoding UTF8
     Set-Content -LiteralPath (Join-Path $logDirectory "last-success.txt") -Value (Get-Date).ToString("o") -Encoding UTF8
+    # Preserve detailed failure logs, but clear the stale current-failure marker
+    # once a later collection proves that service has recovered.
+    Remove-Item -LiteralPath (Join-Path $logDirectory "last-failure.txt") -Force -ErrorAction SilentlyContinue
     exit 0
 }
 catch {
@@ -66,4 +78,6 @@ finally {
         Sort-Object LastWriteTime -Descending |
         Select-Object -Skip 750 |
         Remove-Item -Force -ErrorAction SilentlyContinue
+    if ($ownsCollectorMutex) { $collectorMutex.ReleaseMutex() }
+    $collectorMutex.Dispose()
 }

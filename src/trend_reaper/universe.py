@@ -54,11 +54,34 @@ def match_markets(coingecko: list[dict[str, Any]], hyperliquid: list[dict[str, A
 
 def rank_extremes(matches: list[dict[str, Any]], limit: int = 100) -> list[dict[str, Any]]:
     valid = [item for item in matches if item.get("change_24h") is not None]
-    losers = sorted(valid, key=lambda item: item["change_24h"])[:limit]
-    winners = sorted(valid, key=lambda item: item["change_24h"], reverse=True)[:limit]
+    # Direction is an invariant, not a relative label. A positive asset can
+    # never enter loser research and a negative asset can never enter winner
+    # research, even when the whole market moves in one direction.
+    losers = sorted(
+        (item for item in valid if float(item["change_24h"]) < 0),
+        key=lambda item: item["change_24h"],
+    )[:limit]
+    winners = sorted(
+        (item for item in valid if float(item["change_24h"]) > 0),
+        key=lambda item: item["change_24h"], reverse=True,
+    )[:limit]
     output: list[dict[str, Any]] = []
     for side, ranked in (("loser", losers), ("winner", winners)):
         for rank, item in enumerate(ranked, 1):
             output.append({**item, "side": side, "extreme_rank": rank})
     return output
 
+
+def rank_research_signals(matches: list[dict[str, Any]], limit: int = 50) -> list[dict[str, Any]]:
+    """Rank actual positive/negative CoinGecko movers independently for 24h and 7d research."""
+    output: list[dict[str, Any]] = []
+    for window, field in (("24h", "change_24h"), ("7d", "change_7d")):
+        valid = [item for item in matches if item.get(field) is not None]
+        groups = (
+            ("loser", sorted((x for x in valid if float(x[field]) < 0), key=lambda x: x[field])[:limit]),
+            ("winner", sorted((x for x in valid if float(x[field]) > 0), key=lambda x: x[field], reverse=True)[:limit]),
+        )
+        for side, ranked in groups:
+            for rank, item in enumerate(ranked, 1):
+                output.append({**item, "side": side, "signal_window": window, "extreme_rank": rank})
+    return output

@@ -21,14 +21,14 @@ def synthetic_bars(rows: int = 400) -> pd.DataFrame:
 class EngineTests(unittest.TestCase):
     def test_pattern_funnel_finds_stable_subgroup_when_parent_is_weak(self):
         signals = []
-        for index in range(240):
-            strong = index % 2 == 0
+        for index in range(300):
+            strong = index % 10 < 3
             start = 100.0
             change = 0.01 if strong else -0.012
-            bars = [[start, start * 1.01, start * .99, start * (1 + change * (hour + 1) / 72)] for hour in range(72)]
-            signals.append({"id": index, "source": "backfill", "signal_side": "winner", "coin": f"C{index % 30}", "signal_time": f"2026-01-{index // 24 + 1:02d}T{index % 24:02d}:00:00+00:00", "signal_rank": index % 50 + 1, "signal_change_1h": 1 if strong else -1, "signal_change_24h": 10, "signal_change_7d": 5, "cg_volume": 1_000_000 + index, "hl_day_notional_volume": 100_000 + index, "bars": bars})
+            bars = [[start, start * (1.03 if strong else 1.005), start * (.995 if strong else .98), start * (1 + change * (hour + 1) / 72)] for hour in range(72)]
+            signals.append({"id": index, "source": "backfill", "signal_side": "winner", "signal_window": "24h", "coin": f"C{index % 30}", "signal_time": f"2026-01-{index // 24 + 1:02d}T{index % 24:02d}:00:00+00:00", "signal_rank": index % 50 + 1, "signal_change_1h": 1 if strong else -1, "signal_change_24h": 10, "signal_change_7d": 5, "cg_volume": 1_000_000 + index, "hl_day_notional_volume": 100_000 + index, "bars": bars})
         report = build_pattern_funnel(signals)
-        continuation = next(item for item in report["strategies"] if item["strategy"] == "winner_continuation_long")
+        continuation = next(item for item in report["strategies"] if item["strategy"] == "winner_continuation_long_24h")
         self.assertLess(continuation["parentValidation"]["average72h"], 0)
         matching = [item for item in continuation["challengers"] if "1h momentum positive" in item["conditions"]]
         self.assertTrue(matching)

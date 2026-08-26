@@ -1,0 +1,32 @@
+.controlled-test-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+.controlled-test { padding: 20px; }
+.controlled-test > div {
+  display: flex;
+  justify-content: space-between;
+  color: #71849e;
+  font: 600 9px var(--font-geist-mono);
+  text-transform: uppercase;
+}
+.controlled-test > div b { color: var(--cyan); }
+.controlled-test h3 { margin: 14px 0 8px; }
+.controlled-test p,
+.controlled-test small { color: #8295ad; font-size: 10px; line-height: 1.55; }
+.controlled-test dl {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 10px 0;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
+  color: #9cb0c7;
+  font: 500 9px var(--font-geist-mono);
+}
+.controlled-test dt,
+.controlled-test dd { margin: 0; }
+@media (max-width: 900px) {
+  .controlled-test-grid { grid-template-columns: 1fr; }
+}

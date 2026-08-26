@@ -10,7 +10,12 @@ HYPOTHESES = (
     ("loser_continuation_short", "Loser continuation short"),
     ("winner_continuation_long", "Winner continuation long"),
     ("winner_reversal_short", "Winner reversal short"),
-)
+) + tuple((f"{key}_{window}", f"{label} · {window}") for window in ("24h", "7d") for key, label in (
+    ("loser_rebound_long", "Loser rebound long"),
+    ("loser_continuation_short", "Loser continuation short"),
+    ("winner_continuation_long", "Winner continuation long"),
+    ("winner_reversal_short", "Winner reversal short"),
+))
 
 
 def _metrics(rows: list[dict[str, Any]]) -> dict[str, Any]:

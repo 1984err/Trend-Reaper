@@ -67,4 +67,4 @@ if ($LASTEXITCODE -ne 0) { throw "Trend Reaper tests failed." }
 
 Write-Output "Trend Reaper setup is complete."
 Write-Output "Dashboard launcher: OPEN TREND REAPER DASHBOARD.cmd"
-Write-Output "Hourly scheduler: INSTALL HOURLY COLLECTION.cmd"
+Write-Output "Market-internals scheduler: INSTALL MARKET INTERNALS.cmd"

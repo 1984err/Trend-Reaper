@@ -1,5 +1,6 @@
-from trend_reaper.dashboard_export import export_dashboard
+from trend_reaper.market_dashboard_export import export_market_dashboard
 
 
-payload = export_dashboard("data/collector/extremes.db", "dashboard/public/data/dashboard.json")
-print({"status": payload["status"], "run_id": payload.get("latest", {}).get("runId") if payload.get("latest") else None})
+payload = export_market_dashboard("data/collector/extremes.db", "dashboard/public/data/dashboard.json", ".")
+trend = payload["majorTrend"]
+print({"status": trend["status"], "run_id": trend.get("latest", {}).get("runId") if trend.get("latest") else None})

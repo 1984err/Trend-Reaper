@@ -108,3 +108,11 @@ def fetch_hyperliquid_perp_markets() -> list[dict[str, Any]]:
             }
         )
     return records
+
+
+def fetch_binance_spot_tickers() -> list[dict[str, Any]]:
+    """Fetch the complete public spot 24h ticker block in one request."""
+    payload = _json_request("https://api.binance.com/api/v3/ticker/24hr")
+    if not isinstance(payload, list):
+        return []
+    return [item for item in payload if isinstance(item, dict) and str(item.get("symbol", "")).endswith("USDT")]

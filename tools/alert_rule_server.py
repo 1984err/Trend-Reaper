@@ -1,18 +1,18 @@
 from __future__ import annotations
 
 import json
-import os
+import sqlite3
 import subprocess
-import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from trend_reaper.hermes_analyst import run_hermes_analysis
-
-
-RULES_PATH = Path("data/alert-rules.json")
+from trend_reaper.research_memory import memory_summary, set_decision
+from trend_reaper.research_charter import load_research_charter
 ANALYST_REPORT_PATH = Path("data/hermes-research/latest.json")
+DATABASE_PATH = Path("data/collector/extremes.db")
+DASHBOARD_PATH = Path("dashboard/public/data/dashboard.json")
 ALLOWED_ORIGINS = {"http://127.0.0.1:3010", "http://localhost:3010"}
 ANALYST_LOCK = threading.Lock()
 
@@ -52,38 +52,35 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, json.JSONDecodeError):
                 self._reply(500, {"error": "report_unavailable"})
             return
-        if self.path != "/rules":
-            self._reply(404, {"error": "not_found"})
+        if self.path == "/health":
+            self._reply(200, {"service": "trend-reaper-analyst", "schemaVersion": 4, "mode": "manual_research_only"})
             return
-        try:
-            rules = json.loads(RULES_PATH.read_text(encoding="utf-8")) if RULES_PATH.exists() else []
-        except (OSError, json.JSONDecodeError):
-            rules = []
-        self._reply(200, rules)
+        if self.path == "/memory":
+            try:
+                payload=json.loads(DASHBOARD_PATH.read_text(encoding="utf-8"))
+                self._reply(200,memory_summary(DATABASE_PATH,payload.get("majorTrend") or {}))
+            except (OSError,json.JSONDecodeError,sqlite3.Error) as exc:
+                self._reply(500,{"error":"memory_unavailable","detail":str(exc)})
+            return
+        if self.path == "/charter":
+            try:
+                self._reply(200,load_research_charter(Path.cwd()))
+            except (OSError,RuntimeError) as exc:
+                self._reply(500,{"error":"charter_unavailable","detail":str(exc)})
+            return
+        self._reply(404, {"error": "not_found"})
 
     def do_PUT(self) -> None:
-        if self.path != "/rules" or not self._allowed():
-            self._reply(404, {"error": "not_found"})
-            return
+        if not self._allowed() or not self.path.startswith("/recommendations/"):
+            self._reply(404,{"error":"not_found"}); return
         try:
-            length = int(self.headers.get("Content-Length", "0"))
-            if length < 2 or length > 100_000:
-                raise ValueError("invalid_length")
-            rules = json.loads(self.rfile.read(length))
-            if not isinstance(rules, list) or len(rules) > 50:
-                raise ValueError("invalid_rules")
-            RULES_PATH.parent.mkdir(parents=True, exist_ok=True)
-            handle, temporary = tempfile.mkstemp(prefix="alert-rules-", suffix=".json", dir=RULES_PATH.parent)
-            try:
-                with os.fdopen(handle, "w", encoding="utf-8") as stream:
-                    json.dump(rules, stream, indent=2)
-                os.replace(temporary, RULES_PATH)
-            finally:
-                if os.path.exists(temporary):
-                    os.unlink(temporary)
-            self._reply(200, {"saved": len(rules)})
-        except (ValueError, json.JSONDecodeError):
-            self._reply(400, {"error": "invalid_payload"})
+            recommendation_id=int(self.path.rsplit("/",1)[-1]); length=int(self.headers.get("Content-Length","0"))
+            if length<2 or length>1000: raise ValueError("invalid_length")
+            payload=json.loads(self.rfile.read(length)); self._reply(200,set_decision(DATABASE_PATH,recommendation_id,str(payload.get("decision"))))
+        except KeyError:
+            self._reply(404,{"error":"recommendation_not_found"})
+        except (ValueError,json.JSONDecodeError):
+            self._reply(400,{"error":"invalid_payload"})
 
     def do_POST(self) -> None:
         if self.path != "/analyst/run" or not self._allowed():
