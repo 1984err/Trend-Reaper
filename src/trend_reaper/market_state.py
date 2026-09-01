@@ -8,6 +8,7 @@ from typing import Any
 
 
 STATE_VERSION = "hierarchical-market-state-v1"
+CONFIRMATION_VERSION = "horizon-confirmation-v2"
 
 
 def deduplicate_near_runs(history: list[dict[str, Any]], minimum_seconds: int = 300) -> tuple[list[dict[str, Any]], int]:
@@ -65,10 +66,11 @@ def breadth_counts(assets: list[dict[str, Any]]) -> dict[str, dict[str, int]]:
         values = [_number(asset.get(field)) for asset in assets]
         values = [value for value in values if value is not None]
         result[label] = {
-            "winners": sum(value > 0 for value in values),
-            "losers": sum(value < 0 for value in values),
+            "positive": sum(value > 0 for value in values),
+            "negative": sum(value < 0 for value in values),
             "unchanged": sum(value == 0 for value in values),
             "eligible": len(values),
+            "role": "descriptive_sign_context_only",
         }
     return result
 
@@ -76,10 +78,6 @@ def breadth_counts(assets: list[dict[str, Any]]) -> dict[str, dict[str, int]]:
 def classify_market(latest: dict[str, Any], slopes: dict[str, float | None], context: dict[str, Any]) -> dict[str, Any]:
     b1, b24, b7 = (_number(latest.get(key)) for key in ("breadth1h", "breadth24h", "breadth7d"))
     s24, s7 = slopes.get("breadth24h"), slopes.get("breadth7d")
-    loser_to_winner = _number(latest.get("loserToWinnerShare"))
-    winner_to_loser = _number(latest.get("winnerToLoserShare"))
-    migration_net = None if loser_to_winner is None or winner_to_loser is None else loser_to_winner - winner_to_loser
-
     if b7 is None:
         structure = "unknown"
     elif b7 >= 65:
@@ -94,7 +92,7 @@ def classify_market(latest: dict[str, Any], slopes: dict[str, float | None], con
     elif b24 >= 55:
         phase = "expansion_fading" if s24 is not None and s24 <= -10 else "expanding"
     elif b24 < 40:
-        recovery_evidence = sum(((b1 or 0) >= 60, s24 is not None and s24 >= 8, migration_net is not None and migration_net > 0))
+        recovery_evidence = sum(((b1 or 0) >= 60, s24 is not None and s24 >= 8))
         phase = "pullback_rebounding" if structure.startswith("bullish") and recovery_evidence >= 1 else "deteriorating"
     else:
         phase = "recovering" if (b1 or 0) >= 60 or (s24 is not None and s24 >= 8) else "consolidating"
@@ -117,15 +115,36 @@ def classify_market(latest: dict[str, Any], slopes: dict[str, float | None], con
     largest_weight = _number(latest.get("marketCapLargestWeightShare"))
     leave_largest_impact = _number(latest.get("marketCapBreadthLeaveLargestImpact"))
     cap_dominance_risk = largest_weight is None or largest_weight > 50 or (leave_largest_impact is not None and leave_largest_impact > 20) or latest.get("marketCapBreadthAgreementFlip") is True
-    directional_positive = phase in {"expanding", "recovering", "pullback_rebounding"} or impulse in {"strengthening", "rebounding"}
+    if phase in {"expanding", "recovering", "pullback_rebounding"}:
+        confirmation_direction = "positive"
+    elif phase in {"deteriorating", "expansion_fading"}:
+        confirmation_direction = "negative"
+    else:
+        confirmation_direction = "neutral"
+
+    def directional_bucket(value: float | None) -> str | None:
+        if value is None:
+            return None
+        return "positive" if value >= 55 else "negative" if value < 40 else "neutral"
+
     checks = {
-        "volume": None if volume_consensus is None else (volume_consensus >= 50 if directional_positive else volume_consensus < 50),
-        "openInterest": None if oi_breadth is None else (oi_breadth >= 50 if directional_positive else oi_breadth < 50),
-        "top50": None if top50 is None else (top50 >= 50 if directional_positive else top50 < 50),
-        "marketCapWeighted": None if cap_weighted is None or cap_dominance_risk else (cap_weighted >= 50 if directional_positive else cap_weighted < 50),
+        "top50": None if top50 is None else directional_bucket(top50) == confirmation_direction,
+        "marketCapWeighted": None if cap_weighted is None or cap_dominance_risk else directional_bucket(cap_weighted) == confirmation_direction,
     }
     usable = [value for value in checks.values() if value is not None]
     confirmation = "unavailable" if not usable else "confirmed" if all(usable) else "partial" if any(usable) else "unconfirmed"
+    agreeing = [name for name,value in checks.items() if value is True]
+    unavailable = [name for name,value in checks.items() if value is None]
+    confirmation_text = (
+        f"{', '.join(agreeing) if agreeing else 'No eligible breadth check'} agrees with the descriptive 24h {confirmation_direction} condition"
+        + (f"; {', '.join(unavailable)} unavailable" if unavailable else "")
+        if usable else f"24h {confirmation_direction} condition has no eligible directional breadth check"
+    )
+    participation = {
+        "volume": {"value": volume_consensus, "state": None if volume_consensus is None else "broad" if volume_consensus >= 50 else "narrow"},
+        "openInterest": {"value": oi_breadth, "state": None if oi_breadth is None else "broad" if oi_breadth >= 50 else "narrow"},
+        "meaning": "Participation intensity only; volume and open interest do not supply price direction.",
+    }
 
     macro = context.get("freshness", {})
     macro_usable = bool(macro.get("macroSynchronized"))
@@ -141,31 +160,34 @@ def classify_market(latest: dict[str, Any], slopes: dict[str, float | None], con
         ]
         macro_score = sum(votes)
 
-    summary = f"{structure.replace('_', ' ').title()} structure; {phase.replace('_', ' ')} phase; {impulse.replace('_', ' ')} impulse; {confirmation} confirmation."
+    summary = f"{structure.replace('_', ' ').title()} structure; {phase.replace('_', ' ')} phase; {impulse.replace('_', ' ')} impulse. {confirmation_text}."
     return {
         "version": STATE_VERSION,
         "structure": structure,
         "phase": phase,
         "impulse": impulse,
         "confirmation": confirmation,
+        "confirmationVersion": CONFIRMATION_VERSION,
+        "confirmationTarget": {"horizon": "24h", "condition": phase, "direction": confirmation_direction},
+        "confirmationText": confirmation_text,
+        "participation": participation,
         "summary": summary,
         "slopes": slopes,
-        "migrationNet": migration_net,
         "volumeConsensus": volume_consensus,
         "confirmationChecks": checks,
         "confirmationExclusions":["marketCapWeighted: constituent-dominance diagnostic is unavailable or failed the provisional safety guard"] if cap_dominance_risk else [],
         "macro": {"usable": macro_usable, "riskScore": macro_score, "role": "conditioner_not_directional_trigger"},
         "formula": {
             "structure": "7d breadth level plus 6h OLS slope; >=65 bullish, <=35 bearish, slope magnitude >=10pp/6h flags deterioration/recovery",
-            "phase": "24h breadth level plus slope, 1h breadth and loser-to-winner migration",
+            "phase": "descriptive 24h breadth level plus its slope and 1h breadth; no sign-crossing transition is used",
             "impulse": "1h breadth; >=60 strengthening/rebounding, <=40 weakening/fading",
-            "confirmation": "directional agreement from cross-source relative volume, OI breadth, top-50 breadth and cap-weighted breadth",
+            "confirmation": "24h phase direction is compared with top-50 and dominance-safe cap-weighted breadth; >=55 positive, <40 negative, otherwise neutral. Volume and OI describe participation intensity only.",
         },
         "decisionTable": {
             "requiredInputs":["breadth7d","breadth24h","breadth1h"],
-            "optionalInputs":{"breadth7dSlope6h":"null does not trigger deterioration/recovery","breadth24hSlope6h":"null contributes no recovery/fading evidence","migrationNet":"null contributes no recovery evidence"},
+            "optionalInputs":{"breadth7dSlope6h":"null does not trigger deterioration/recovery","breadth24hSlope6h":"null contributes no recovery/fading evidence"},
             "structure":[">=65 bullish, except slope<=-10 bullish_deteriorating","<=35 bearish, except slope>=10 bearish_recovering","35-65 transitional","missing 7d unknown"],
-            "phase":[">=55 expanding, except slope<=-10 expansion_fading","<40 and bullish structure: pullback_rebounding when any of 1h>=60, 24h slope>=8, migrationNet>0; otherwise deteriorating","40-55 recovering when 1h>=60 or 24h slope>=8; otherwise consolidating","missing 24h unknown"],
+            "phase":[">=55 broad participation, except slope<=-10 participation fading","<40 and strong 7d structure: pullback rebounding when 1h>=60 or 24h slope>=8; otherwise deteriorating","40-55 recovering when 1h>=60 or 24h slope>=8; otherwise consolidating","missing 24h unknown"],
             "impulse":[">=60 strengthening, or rebounding when 24h<50","<=40 weakening, or fading when 24h>=50","40-60 mixed","missing 1h unknown"],
             "semanticPolicy":"Structure describes 7d condition, phase describes 24h movement, impulse describes 1h movement. Conflicting labels are permitted and are not a forecast.",
         },

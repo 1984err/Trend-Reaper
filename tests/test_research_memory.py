@@ -4,10 +4,37 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from trend_reaper.research_memory import _unique_matured_episodes, memory_summary, save_review, set_decision
+from trend_reaper.research_archive import ACTIVE_CONTRACT_VERSION, LEGACY_CONTRACT_VERSION
+from trend_reaper.research_memory import _connect, _unique_matured_episodes, memory_summary, save_review, set_decision
 
 
 class ResearchMemoryTests(unittest.TestCase):
+    def test_fresh_review_is_not_immediately_marked_worthwhile(self) -> None:
+        trend={
+            "status":"live",
+            "latest":{"state":"contraction"},
+            "research":{
+                "blockers":[],
+                "activeTransitionResearch":{"status":"collecting_ranked_extreme_transitions"},
+            },
+            "outlook":{"candidatePatterns":[]},
+        }
+        evidence={
+            "packetSchema":12,
+            "dashboardGeneratedAt":"2026-01-01T00:00:00+00:00",
+            "activeStudy":{
+                "status":"collecting_ranked_extreme_transitions",
+                "blockers":[],
+                "outlook":{"candidatePatterns":[]},
+            },
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/"memory.db"
+            save_review(path,evidence=evidence,report="Review",memory={})
+            summary=memory_summary(path,trend)
+        self.assertFalse(summary["reviewWorthwhile"])
+        self.assertEqual(summary["reviewReasons"],[])
+
     def test_shared_candidate_outcomes_count_as_one_episode(self) -> None:
         shared="2026-01-01T00:00:00+00:00"
         trend={"outlook":{"candidatePatterns":[
@@ -76,6 +103,17 @@ class ResearchMemoryTests(unittest.TestCase):
             item=memory_summary(path)["recommendations"][0]
         self.assertIsNone(item["linked_candidate_id"])
         self.assertIsNone(item["linked_candidate_ids_json"])
+
+    def test_legacy_memory_is_preserved_but_excluded_from_active_summary(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/"memory.db"
+            connection=_connect(path)
+            connection.execute("INSERT INTO research_reviews(generated_at,evidence_hash,regime,report,metadata_json,contract_version) VALUES('2026-01-01','hash','cooling','legacy report','{}',?)",(LEGACY_CONTRACT_VERSION,))
+            connection.commit(); connection.close()
+            summary=memory_summary(path,contract_version=ACTIVE_CONTRACT_VERSION)
+            self.assertEqual(summary["reviews"],[])
+            self.assertEqual(summary["archivedCounts"]["reviews"],1)
+            self.assertEqual(summary["contractVersion"],ACTIVE_CONTRACT_VERSION)
 
 
 if __name__ == "__main__":

@@ -7,8 +7,8 @@ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Trend Reaper — Major Trend Research",
-  description: "A read-only crypto major-trend dashboard built from cross-sectional market internals.",
+  title: "Trend Reaper — Extreme Turning-Point Research",
+  description: "A read-only crypto research dashboard studying ranked gainers/losers extremes, list exits, reversals, and broad-market context.",
   icons: { icon: "/favicon.svg", shortcut: "/favicon.svg" },
 };
 

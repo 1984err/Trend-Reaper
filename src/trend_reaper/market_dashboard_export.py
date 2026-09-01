@@ -6,12 +6,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .major_trend import build_major_trend
-from .research_memory import refresh_outcomes
 
 
 def export_market_dashboard(database: str | Path, output: str | Path, project_root: str | Path = ".") -> dict:
     trend=build_major_trend(database, project_root)
-    refresh_outcomes(database,trend)
     payload = {
         "schemaVersion": 1,
         "generatedAt": datetime.now(timezone.utc).isoformat(),

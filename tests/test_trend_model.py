@@ -5,10 +5,17 @@ from datetime import datetime, timedelta, timezone
 
 import numpy as np
 
-from trend_reaper.trend_model import SIMPLE_FEATURES, _model_metrics, _unresolved_counts
+from trend_reaper.trend_model import SIMPLE_FEATURES, _directional_prospective_metrics, _model_metrics, _unresolved_counts
 
 
 class TrendModelTests(unittest.TestCase):
+    def test_negative_candidate_uses_negative_base_rate(self) -> None:
+        result=_directional_prospective_metrics([-.02,-.01,.01],"negative",.7)
+        self.assertAlmostEqual(result["hitRate"],2/3)
+        self.assertAlmostEqual(result["baseDirectionalRate"],.3)
+        self.assertAlmostEqual(result["directionalRateLift"],2/3-.3)
+        self.assertGreater(result["directionAdjustedAverageReturn"],0)
+
     def test_outage_expired_outcome_is_censored_not_pending(self) -> None:
         started=datetime(2026,1,1,tzinfo=timezone.utc)
         pending,censored=_unresolved_counts([started],[None],started+timedelta(hours=18),12)

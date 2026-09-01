@@ -71,7 +71,7 @@ if (-not (Test-Dashboard)) {
 $ruleServerReachable = $false
 try {
     $health = Invoke-RestMethod -Uri "http://127.0.0.1:3011/health" -Headers @{ Origin = "http://127.0.0.1:3010" } -TimeoutSec 1
-    $ruleServerReachable = $health.service -eq "trend-reaper-analyst" -and $health.schemaVersion -eq 4
+    $ruleServerReachable = $health.service -eq "trend-reaper-analyst" -and $health.schemaVersion -eq 7 -and $health.activeContract -eq "extreme-turning-point-v1" -and $health.evidenceSchema -eq 12
 } catch {}
 if (-not $ruleServerReachable -and (Test-Path -LiteralPath $pythonPath) -and (Test-Path -LiteralPath $ruleServerPath)) {
     # Replace only an outdated copy of this exact loopback helper.

@@ -10,7 +10,7 @@ from statistics import median
 from typing import Any
 
 
-CALCULATION_VERSION = "market-internals-v2"
+from .market_internals import CALCULATION_VERSION
 AUDIT_SCHEMA = """
 CREATE TABLE IF NOT EXISTS metric_integrity_audits(
  run_id INTEGER PRIMARY KEY, audited_at TEXT NOT NULL,
@@ -85,7 +85,7 @@ def audit_metric_history(path: str | Path, required_boundaries: int = 20, tolera
     hourly={datetime.fromisoformat(row["captured_at"]).replace(minute=0,second=0,microsecond=0).isoformat():row for row in eligible}
     targets=list(hourly.values())[-required_boundaries:]; target_ids={row["run_id"] for row in targets}
     if target_ids:
-        maximum=max(target_ids); assets=connection.execute("SELECT * FROM internals_assets WHERE run_id<=? ORDER BY run_id,universe_rank",(maximum,)).fetchall()
+        maximum=max(target_ids); assets=connection.execute("SELECT a.* FROM internals_assets a JOIN internals_runs r ON r.id=a.run_id WHERE a.run_id<=? AND r.calculation_version=? ORDER BY a.run_id,a.universe_rank",(maximum,CALCULATION_VERSION)).fetchall()
         grouped=defaultdict(list)
         for row in assets: grouped[row["run_id"]].append(row)
         history: dict[str,deque[sqlite3.Row]]=defaultdict(lambda:deque(maxlen=96))

@@ -13,6 +13,21 @@ FEATURES = ["breadth1h","breadth24h","breadth7d","breadth1hSlope6h","breadth24hS
 SIMPLE_FEATURES = ["btcReturn24h", "breadth24h", "moveConcentrationTop10"]
 
 
+def _directional_prospective_metrics(returns: list[float], expected: str, positive_base_rate: float | None) -> dict[str, float | None]:
+    """Score a frozen candidate against the base rate for its declared direction."""
+    direction = 1 if expected == "positive" else -1
+    hit_rate = sum(value * direction > 0 for value in returns) / len(returns) if returns else None
+    directional_base = positive_base_rate if expected == "positive" else (1-positive_base_rate if positive_base_rate is not None else None)
+    average_return = sum(returns)/len(returns) if returns else None
+    return {
+        "hitRate": hit_rate,
+        "baseDirectionalRate": directional_base,
+        "directionalRateLift": hit_rate-directional_base if hit_rate is not None and directional_base is not None else None,
+        "averageReturn": average_return,
+        "directionAdjustedAverageReturn": direction*average_return if average_return is not None else None,
+    }
+
+
 def _enrich_sequence(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     enriched=[]
     for index,row in enumerate(rows):
@@ -220,8 +235,10 @@ def build_market_outlook(project_root: str | Path,current: dict[str,Any],prospec
         latest_time=datetime.fromisoformat(prospective[-1]["capturedAt"]) if prospective else None
         pending,censored=_unresolved_counts(event_starts,events,latest_time,candidate["horizon"])
         hits=sum(x*direction>0 for x in matured)
-        hit_rate=hits/len(matured) if matured else None; baseline=prospective_baselines.get(candidate["horizon"])
-        candidate["prospective"]={"registered":len(events),"matured":len(matured),"pending":pending,"censored":censored,"maturedEpisodeTimes":matured_times,"hitRate":hit_rate,"averageReturn":sum(matured)/len(matured) if matured else None,"basePositiveRate":baseline,"positiveRateLift":hit_rate-baseline if hit_rate is not None and baseline is not None else None}
+        baseline=prospective_baselines.get(candidate["horizon"])
+        metrics=_directional_prospective_metrics(matured,candidate["expected"],baseline)
+        hit_rate=metrics["hitRate"]
+        candidate["prospective"]={"evaluationVersion":"directional-benchmark-v2","registered":len(events),"matured":len(matured),"pending":pending,"censored":censored,"maturedEpisodeTimes":matured_times,**metrics,"basePositiveRate":baseline}
         if len(matured)>=20:
             candidate["status"]="prospectively_supported" if hits/len(matured)>=.6 else "prospectively_rejected" if hits/len(matured)<.5 else "inconclusive"
     visible_candidates = pattern_candidates[:12]

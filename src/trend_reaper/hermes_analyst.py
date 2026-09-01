@@ -12,7 +12,7 @@ from .research_memory import compact_memory, save_review
 from .research_charter import load_research_charter
 
 
-REPORT_SCHEMA_VERSION = 4
+REPORT_SCHEMA_VERSION = 12
 
 
 def build_evidence_packet(dashboard_path: str | Path, memory: dict[str,Any] | None = None, charter: dict[str,Any] | None = None) -> dict[str, Any]:
@@ -21,20 +21,31 @@ def build_evidence_packet(dashboard_path: str | Path, memory: dict[str,Any] | No
 
     trend = payload.get("majorTrend") or {}
     research = trend.get("research") or {}
+    latest = trend.get("latest") or {}
     packet = {
         "packetSchema": REPORT_SCHEMA_VERSION,
         "dashboardGeneratedAt": payload.get("generatedAt"),
-        "currentRegime": {key: trend.get(key) for key in ("status", "latest", "velocity6h", "descriptiveCompleteness", "summary", "confirmation", "invalidation")},
-        "hierarchicalMarketState": trend.get("marketState"),
-        "marketContext": trend.get("marketContext"),
-        "researchStatus": research,
-        "regimeContracts": {
-            "legacy": research.get("legacyRegimeContract"),
-            "hierarchical": research.get("hierarchicalStateContract"),
+        "activeStudy": {
+            **(research.get("activeTransitionResearch") or {}),
+            "blockers": research.get("blockers") or [],
+            "activeContract": research.get("activeContract") or {},
         },
-        "independentEpisodeTable": research.get("independentEpisodes") or [],
-        "recentRegimeHistory": (trend.get("history") or [])[-72:],
-        "stratifiedAssetBehavior": trend.get("assetStrata") or {},
+        "collectionStatus": {
+            "status": trend.get("status"),
+            "latestCapturedAt": latest.get("capturedAt"),
+            "universeCount": latest.get("assets"),
+            "signBreadthContext": latest.get("signBreadthCounts") or {},
+            "prospectiveDays": research.get("prospectiveDays"),
+            "calendarSpanDays": research.get("calendarSpanDays"),
+            "collectionCoverage": research.get("collectionCoverage"),
+            "collectionCoverageObservedHours": research.get("collectionCoverageObservedHours"),
+            "collectionCoverageExpectedHours": research.get("collectionCoverageExpectedHours"),
+            "collectionCoverageDefinition": research.get("collectionCoverageDefinition"),
+            "collectionGaps": research.get("collectionGaps") or [],
+            "sources": trend.get("sources") or {},
+            "metricIntegrity": trend.get("metricIntegrity") or {},
+        },
+        "legacyResearchBoundary": trend.get("legacyResearchArchive") or research.get("legacyArchive") or {},
     }
     if memory is not None:
         packet["researchMemory"] = memory
@@ -99,26 +110,28 @@ def run_hermes_analysis(project_root: str | Path, *, timeout_seconds: int = 180)
         except (OSError, ValueError):
             pass
 
-    prompt = """You are an adversarial but productive quantitative research committee reviewing Trend Reaper, a read-only crypto major-trend study.
-The evidence packet contains the active versioned Research Charter. Treat its compact primer as the governing mission, evidence standard, non-goals, and authority contract for this review.
-Your subject is the thesis, study design, data, labels, formulas, pattern-discovery process, model claims, dashboard language, and ability to learn—not a prediction of the current market.
-Analyze only the evidence packet below. Do not use tools, browse, modify files, place trades, issue directional market calls, or invent missing facts.
-Distinguish prospective evidence from retrospective reconstruction. Treat adjacent snapshots as correlated observations, not independent evidence. Small samples, missing values, universe drift, source coverage, benchmark failure, threshold instability, and model drift must be stated plainly.
-Look for patterns that persist across discovery, validation, holdout, neighboring thresholds, horizons, and prospective episodes. Explain conflicts instead of averaging them away.
-Audit logical validity before statistical significance: ask whether each label follows from its formula, whether a descriptive condition is improperly presented as a directional forecast, whether time horizons are conflated, and whether dashboard confidence is stronger than the evidence. A 0/N claim may be too small for permanent rejection but still deserve immediate suspension from operational interpretation. Preserve the original frozen experiment while treating any revised definition as a new version.
-Inspect winner/loser counts, slopes, horizon interactions, loser-to-winner migration, top-50 propagation, volume/OI confirmation, leadership, macro conditioning, episode independence, base-rate lift, and source coverage. Explicitly identify collected fields that are unused or incapable of answering the thesis.
-Recommend changes when the evidence identifies a specific logical, data, measurement, horizon, regime-conditioning, model, or product-communication problem. Never move a threshold merely to rescue a failed result; redesigning a logically invalid construct is allowed only as a separately versioned prospective hypothesis.
-Return a concise Markdown report wrapped exactly in <trend_reaper_report> tags with these headings:
+    prompt = """You are an adversarial but productive quantitative research committee reviewing Trend Reaper's active ranked-extreme turning-point study.
+Treat the Research Charter and active contract in the evidence packet as governing. Audit the thesis, exact list construction, data lineage, event logic, case/control design, statistical limitations, dashboard claims, and next research build. Do not predict the market or recommend trades.
+
+The active source population is the point-in-time CoinGecko top 300 by market capitalization after a $50,000 24-hour volume floor, with no hidden asset-class exclusions. For each separate 24h and 7d horizon, the 30 highest returns are winners, the 30 lowest are losers, and every other eligible token is middle/background.
+
+Primary channel: a loser-origin episode begins in the bottom-30 loser list. The first observed exit from that list is a turning-point candidate. It confirms on entry into the top-30 winner list for the same horizon, relapses on earlier re-entry into the loser list, remains pending otherwise, and is censored on an outage, missing observation, or universe exit. A directly observed bottom-30 to top-30 jump is both the exit and immediate confirmation with zero observed elapsed minutes; this is a frozen thesis rule, not an implementation defect or invitation to add persistence. The winner-origin channel is symmetric and required.
+
+The prior top-200 sign study classified every positive return as winner and every negative return as loser. Its state rows, zero crossings, feature scores, candidates, validation data, reports, and memory are archived read-only and are not evidence for this contract. Explicitly flag any active packet field that blends or revives them.
+
+The corrected build currently stops after durable ranked membership, origin episodes, extreme-list exits, opposite-tail confirmations, relapses, and censoring. Pre-exit feature discovery and validation are not active. Do not criticize their absence as a data failure; instead audit whether the foundation is sufficient to build them cleanly. Do not promote raw attempt or snapshot counts as independent evidence.
+
+Return concise Markdown wrapped exactly in <trend_reaper_report> tags with:
 ## Research health
-## Patterns worth tracking
+## Contract integrity
 ## What is failing and why
-## Thesis and label audit
+## Archive-boundary audit
 ## Data and system improvements
 ## Next controlled tests
-For each pattern, state whether it is historical-only, holdout-surviving, or prospectively supported. Recommend at most three pre-specified tests, the exact question each tests, and what result would falsify it. Prefer removing weak inputs over adding complexity. This is research guidance, never a trade instruction.
-After the report, return a second block wrapped exactly in <trend_reaper_memory> tags containing strict JSON with this schema:
-{"recommendations":[{"title":"short title","hypothesis":"specific claim","test":"predeclared controlled test","falsifier":"exact rejection condition","rationale":"why this is the next useful test","linkedCandidateId":null,"linkedCandidateIds":[],"minimumMatured":20,"priority":"high|medium|low"}]}
-Use linkedCandidateIds when one stability test must pass across multiple exact candidate IDs; otherwise use linkedCandidateId. Every ID must exactly match candidatePatterns. State the predeclared independent-episode sample in minimumMatured. Return zero to three recommendations. Do not repeat an open recommendation from researchMemory.
+
+Recommend at most three bounded tests with exact falsifiers. Then return <trend_reaper_memory> containing strict JSON:
+{"recommendations":[{"title":"short title","hypothesis":"specific claim","test":"predeclared controlled test","falsifier":"exact rejection condition","rationale":"why this is next","linkedCandidateId":null,"linkedCandidateIds":[],"minimumMatured":20,"priority":"high|medium|low"}]}
+Do not repeat an open recommendation from researchMemory.
 
 EVIDENCE_PACKET_JSON:
 """ + json.dumps(evidence, separators=(",", ":"), allow_nan=False)

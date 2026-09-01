@@ -25,11 +25,12 @@ class MarketStateTests(unittest.TestCase):
         self.assertEqual(state["phase"],"pullback_rebounding")
         self.assertEqual(state["impulse"],"rebounding")
         self.assertEqual(state["confirmation"],"unconfirmed")
+        self.assertIn("marketCapWeighted unavailable",state["confirmationText"])
         self.assertEqual(state["directionalClaim"]["status"],"withheld")
 
     def test_counts_preserve_winners_losers_and_unchanged(self) -> None:
         result=breadth_counts([{"change1h":1,"change24h":-1,"change7d":0},{"change1h":-1,"change24h":2,"change7d":3}])
-        self.assertEqual(result["24h"],{"winners":1,"losers":1,"unchanged":0,"eligible":2})
+        self.assertEqual(result["24h"],{"positive":1,"negative":1,"unchanged":0,"eligible":2,"role":"descriptive_sign_context_only"})
 
 
 if __name__ == "__main__":

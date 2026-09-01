@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 3,
+  "contractVersion": "extreme-turning-point-v1",
+  "status": "frozen_prospective",
+  "thesis": "Observable changes around tokens leaving ranked gainers or losers extremes may distinguish genuine turning points from temporary pauses and may later aggregate into broad-market information.",
+  "universe": {
+    "definition": "CoinGecko top 300 by point-in-time market capitalization",
+    "minimum24hVolumeUsd": 50000,
+    "assetExclusions": "none beyond missing price, rank, volume, or the volume floor",
+    "membershipArchivedEveryRun": true,
+    "historicalInferenceFromTop200Forbidden": true
+  },
+  "extremeLists": {
+    "horizons": ["24h", "7d"],
+    "winners": "30 highest finite returns within the eligible point-in-time universe",
+    "losers": "30 lowest finite returns within the eligible point-in-time universe",
+    "middle": "all other eligible tokens",
+    "rankLineage": {
+      "providerMarketCapRank": "CoinGecko market_cap_rank as received before Trend Reaper eligibility filters",
+      "eligibleOrdinal": "one-based position after provider top-300, price, and 24h-volume eligibility gates",
+      "legacyUniverseRank": "backward-compatible database alias for eligibleOrdinal; it is not the provider rank"
+    },
+    "ties": "horizon return descending for winners or ascending for losers, then providerMarketCapRank ascending, then CoinGecko id ascending",
+    "eligibleOrdinalIsTieBreaker": false,
+    "horizonsMayNotBePooled": true
+  },
+  "primaryChannel": {
+    "origin": "loser",
+    "turningPointCandidate": "first observed exit from the bottom-30 loser list",
+    "confirmedReversal": "subsequent observed entry into the top-30 winner list for the same horizon",
+    "relapse": "re-entry into the bottom-30 loser list before confirmation",
+    "pending": "exited the loser list but has reached neither confirmation nor relapse",
+    "directJump": "If the first observed exit from the loser list is already an entry into the top-30 winner list, that same observation is both the exit and immediate confirmation with zero observed elapsed minutes. No extra persistence observation is required.",
+    "afterRelapse": "A relapse completes the pending attempt. Because the token is again observed in the origin extreme, a later exit may begin a new attempt within the same exposure episode. Repeated attempts are explicitly dependent and may not be counted as independent episodes."
+  },
+  "parallelChannel": {
+    "origin": "winner",
+    "turningPointCandidate": "first observed exit from the top-30 winner list",
+    "confirmedReversal": "subsequent observed entry into the bottom-30 loser list for the same horizon",
+    "relapse": "re-entry into the top-30 winner list before confirmation",
+    "purpose": "symmetric exhaustion evidence and later market-level transition pressure",
+    "directJump": "If the first observed exit from the winner list is already an entry into the bottom-30 loser list, that same observation is both the exit and immediate confirmation with zero observed elapsed minutes."
+  },
+  "comparisonDesign": {
+    "controls": "an immutable risk set frozen from the last pre-exit observation: the case plus tokens in the same horizon and origin extreme with an eligible origin episode at that timestamp",
+    "unitOfEvidence": "turning-point attempts nested within origin exposure episodes and market-time blocks; repeated attempts and adjacent snapshots are not independent evidence",
+    "outagePolicy": "censor affected open episodes and attempts; never infer an unobserved exit or opposite-tail entry; preserve provider_gap, missing_return, and universe_exit as separate reasons",
+    "fullUniverseRole": "market context and eligible comparison population, never the winner/loser label"
+  },
+  "inferenceMaturity": {
+    "version": "extreme-inference-maturity-v1",
+    "strata": ["24h loser-origin", "24h winner-origin", "7d loser-origin", "7d winner-origin"],
+    "matureAttemptStates": ["confirmed", "relapsed"],
+    "excludedFromMatureRateButDisplayed": ["pending", "censored"],
+    "marketTimeBlockHours": 6,
+    "minimumUniqueConfirmedEpisodeClustersPerStratum": 20,
+    "minimumUniqueRelapsedEpisodeClustersPerStratum": 20,
+    "minimumConservativeEffectiveClustersPerStratum": 20,
+    "effectiveClusterDefinition": "minimum of unique matured exposure episodes and unique six-hour exit-time blocks",
+    "requiredComparison": ["attempt-weighted", "equal-weighted episode clusters", "equal-weighted market-time blocks"],
+    "qualitativeAgreementRequired": true,
+    "inferencePolicy": "Inference and precursor claims remain disabled until every stratum passes every maturity requirement. Passing this gate permits controlled analysis; it does not validate the thesis."
+  },
+  "candidateFeatureReadiness": {
+    "version": "extreme-candidate-feature-readiness-v1",
+    "timestamp": "last observed same-horizon origin-tail snapshot strictly before the candidate exit",
+    "population": "every immutable case and control in the frozen candidate risk set",
+    "populationFilteringByVenueForbidden": true,
+    "missingValuePolicy": "missing Binance or Hyperliquid coverage remains null with explicit availability and matching provenance; missing is never zero",
+    "outcomeColumnsForbidden": true,
+    "coverageAudits": ["case versus control", "top-50 versus rank 51+", "24h versus 7d", "loser-origin versus winner-origin"],
+    "currentAuthority": "availability and selection-bias audit only; feature scoring and outcome comparison remain disabled"
+  },
+  "preExitPaths": {
+    "version": "extreme-pre-exit-path-v1",
+    "lagHours": [1, 6, 24, 72],
+    "matchToleranceMinutes": 22.5,
+    "anchor": "candidate exit observation time",
+    "sameExposureEpisodeRequired": true,
+    "originExtremeMembershipAtLagRequired": true,
+    "matchedObservationMustPrecedeExit": true,
+    "missingHistoryPolicy": "store an unavailable path with an explicit reason; never impute or reach across an exposure boundary",
+    "outcomeColumnsForbidden": true,
+    "currentAuthority": "path availability and integrity only; confirmed-versus-relapsed comparison and feature selection remain disabled"
+  },
+  "currentBuildBoundary": {
+    "available": ["prospective top-300 universe", "top/bottom-30 membership", "origin episodes", "turning-point exits", "confirmed opposite-tail reversals", "relapses", "censoring", "entity-separated denominators", "independent-maturity gate", "candidate-time feature availability and selection-bias audit", "fixed 1h/6h/24h/72h pre-exit paths"],
+    "notYetActive": ["precursor feature selection", "controlled pattern discovery", "candidate validation", "broad-market operational interpretation"],
+    "reason": "The prior sign-crossing feature and discovery results are archived and cannot be reused under the corrected outcome definition."
+  }
+}

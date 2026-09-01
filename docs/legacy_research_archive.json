@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "archiveVersion": "legacy-research-archive-v1",
+  "archivedAt": "2026-08-30",
+  "activeContractVersion": "extreme-turning-point-v1",
+  "status": "archived_read_only",
+  "policy": {
+    "computeInLiveCollector": false,
+    "includeInActiveDashboardInterpretation": false,
+    "includeInHermesEvidence": false,
+    "deleteSourceOrHistoricalRecords": false,
+    "reactivation": "requires an explicitly approved, separately versioned research contract"
+  },
+  "studies": [
+    {
+      "id": "legacy-breadth-state-btc-24h-v1",
+      "description": "Expansion, cooling, contraction and recovery labels evaluated against subsequent 24-hour BTC direction.",
+      "reason": "Future BTC return is forbidden as a substitute for the token-column transition outcome.",
+      "source": ["src/trend_reaper/major_trend.py", "src/trend_reaper/market_state.py"]
+    },
+    {
+      "id": "legacy-learned-btc-outlook-v2",
+      "description": "Twelve-, 24- and 48-hour learned BTC-direction outlook and its benchmark/ablation tests.",
+      "reason": "The target answers a BTC forecasting question rather than the active token-transition thesis.",
+      "source": ["src/trend_reaper/trend_model.py"]
+    },
+    {
+      "id": "legacy-btc-pattern-funnel-v1",
+      "description": "Threshold candidates selected for association with future BTC returns.",
+      "reason": "Candidate promotion is tied to the obsolete BTC outcome contract.",
+      "source": ["src/trend_reaper/trend_model.py"]
+    },
+    {
+      "id": "legacy-asset-leads-btc-v1",
+      "description": "Per-asset one-hour direction tested against non-overlapping forward BTC direction.",
+      "reason": "Leadership must later be redefined against token transitions or a separately approved broad-market benchmark.",
+      "source": ["src/trend_reaper/market_state.py"]
+    },
+    {
+      "id": "legacy-hermes-btc-research-memory-v1",
+      "description": "Hermes reports, recommendations and lessons produced under the pre-transition research contract.",
+      "reason": "Old recommendations must not guide or contaminate the new study.",
+      "source": ["data/collector/extremes.db", "data/hermes-research/latest.json"]
+    },
+    {
+      "id": "legacy-sign-column-transition-v1.1",
+      "description": "All eligible top-200 tokens partitioned into winner and loser columns by positive or negative return, with zero-sign crossings as events.",
+      "reason": "A sign crossing is not the thesis event. The active study requires top/bottom-30 extreme-list membership, exit from an extreme as the turning-point candidate, and opposite-tail entry as confirmation.",
+      "source": ["src/trend_reaper/token_state_history.py", "src/trend_reaper/token_transition_registry.py", "src/trend_reaper/transition_features.py", "src/trend_reaper/transition_discovery.py", "src/trend_reaper/transition_validation.py"]
+    }
+  ],
+  "preservedArtifacts": [
+    "legacy source modules and tests",
+    "historical market and research database rows",
+    "historical dashboard exports and reports when present",
+    "Git history and research log"
+  ]
+}

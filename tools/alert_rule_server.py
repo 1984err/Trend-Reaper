@@ -48,12 +48,17 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/analyst":
             try:
                 report = json.loads(ANALYST_REPORT_PATH.read_text(encoding="utf-8")) if ANALYST_REPORT_PATH.exists() else None
+                charter = load_research_charter(Path.cwd())
+                if report and report.get("charterHash") != charter["sha256"]:
+                    # Keep the file as historical evidence, but never present a
+                    # pre-transition report as the active study review.
+                    report = None
                 self._reply(200, report)
             except (OSError, json.JSONDecodeError):
                 self._reply(500, {"error": "report_unavailable"})
             return
         if self.path == "/health":
-            self._reply(200, {"service": "trend-reaper-analyst", "schemaVersion": 4, "mode": "manual_research_only"})
+            self._reply(200, {"service": "trend-reaper-analyst", "schemaVersion": 7, "mode": "manual_ranked_extreme_research_only", "activeContract": "extreme-turning-point-v1", "evidenceSchema": 12})
             return
         if self.path == "/memory":
             try:

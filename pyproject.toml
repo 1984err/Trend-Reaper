@@ -1,7 +1,7 @@
 [project]
 name = "trend-reaper"
 version = "0.1.0"
-description = "Read-only crypto major-trend research from point-in-time cross-sectional market internals"
+description = "Read-only crypto research for ranked gainers/losers extremes, turning-point exits, and reversal outcomes"
 requires-python = ">=3.11"
 dependencies = ["numpy>=2.0", "pandas>=2.2"]
 
